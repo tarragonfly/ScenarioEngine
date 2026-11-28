@@ -148,9 +148,8 @@ namespace ScenarioEngine.Editor.Tests
             _created.Add(first);
             database.TextScenarios.Add("test", first);
             string before = database.GetContentHash("test");
-#pragma warning disable TF2064
-            database.TextScenarios["test"] = second;
-#pragma warning restore TF2064
+            database.TextScenarios.Remove("test");
+            database.TextScenarios.Add("test", second);
             Assert.That(database.GetContentHash("test"), Is.Not.EqualTo(before));
             Assert.That(((CommandTextDialogue)database.GetTextScenario("test").Commands[0]).LineId, Is.EqualTo("second"));
         }
