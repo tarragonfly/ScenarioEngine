@@ -94,6 +94,21 @@ namespace ScenarioEngine.Editor.Tests
         }
 
         [Test]
+        public void Search_FindsConditionKeysAsTheParserReadsThem()
+        {
+            const string source = "@branch condition:\"Gold:GreaterThan:10; Odd\\Key:IsTrue\" true:Rich";
+            AddTextEntry("Intro", "Assets/Scenarios/Intro.scn", source);
+            List<string> parsedKeys = ((CommandBranchBase)ScenarioTextParser.ParseDocument(source, "Intro").Commands[0])
+                .Condition.Conditions.ConvertAll(condition => condition.VariableKey);
+
+            foreach (string key in parsedKeys)
+                Assert.That(ScenarioSearch.Search(key, _index, null, DisplayNames),
+                    Has.Exactly(1).Matches<ScenarioSearchResult>(r =>
+                        r.MatchKind == ScenarioSearchMatchKind.ConditionKey && r.Excerpt == key), key);
+            Assert.That(parsedKeys, Is.EqualTo(new[] { "Gold", "Odd\\Key" }));
+        }
+
+        [Test]
         public void Search_FindsAssetCommandFields()
         {
             SoScenario scenario = ScriptableObject.CreateInstance<SoScenario>();

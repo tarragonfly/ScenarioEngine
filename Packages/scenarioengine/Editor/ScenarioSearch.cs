@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 using RuntimeArgumentDescriptor = ScenarioEngine.ScenarioTextArgumentDescriptor;
 
@@ -24,28 +23,21 @@ namespace ScenarioEngine.Editor
         ChoiceId,
     }
 
-    /// <summary>
-    /// One project search hit. Always states which scenario, which source kind,
-    /// and whether it came from a working buffer or the last saved asset.
-    /// </summary>
     internal sealed class ScenarioSearchResult
     {
         public string ScenarioId;
         public string AssetGuid;
         public ScenarioSourceKind SourceKind;
         public bool FromWorkingBuffer;
-        /// <summary>True when the working buffer has unsaved edits; false when it is clean.</summary>
         public bool WorkingBufferIsDirty;
         public string AssetPath;
         public ScenarioSearchMatchKind MatchKind;
         public string Excerpt;
         public int Line;
-        /// <summary>1-based match column within the source line when known; 0 otherwise.</summary>
         public int Column;
         public int CommandIndex = -1;
     }
 
-    /// <summary>Project-wide narrative search across saved entries and open working buffers.</summary>
     internal static class ScenarioSearch
     {
         public const int DefaultMaxResults = 250;
@@ -73,7 +65,6 @@ namespace ScenarioEngine.Editor
             for (int entryIndex = 0; entryIndex < index.Entries.Count && results.Count < maxResults; entryIndex++)
             {
                 ScenarioProjectIndexEntry entry = index.Entries[entryIndex];
-                // Saved content is replaced by asset identity, not scenario ID alone.
                 if (IsReplacedByOpenBuffer(entry, openBuffer)) continue;
                 SearchSavedEntry(entry, needle, displayNames, results, maxResults);
             }
@@ -106,7 +97,6 @@ namespace ScenarioEngine.Editor
                 pass.SearchBoundIds(entry.Commands);
         }
 
-        /// <summary>The open buffer's ID and path come before its content so identity hits stay first.</summary>
         private static void SearchOpenBuffer(ScenarioTextEditBuffer openBuffer, string needle,
             IDictionary<string, string> displayNames, List<ScenarioSearchResult> results, int maxResults)
         {
@@ -142,10 +132,6 @@ namespace ScenarioEngine.Editor
                    string.Equals(entry.ScenarioId, openBuffer.ScenarioId, StringComparison.Ordinal);
         }
 
-        /// <summary>
-        /// One search pass over a single scenario: the needle being searched for, the scenario
-        /// identity stamped on every hit, and the shared result list the hits land in.
-        /// </summary>
         private sealed class ScenarioSearchPass
         {
             public string ScenarioId;
@@ -161,7 +147,6 @@ namespace ScenarioEngine.Editor
 
             private bool IsFull => Results.Count >= MaxResults;
 
-            /// <summary>Hits on the scenario's own ID and file path.</summary>
             public void SearchIdentity()
             {
                 if (Contains(ScenarioId, Needle)) AddHit(ScenarioSearchMatchKind.ScenarioId, ScenarioId);
@@ -182,7 +167,6 @@ namespace ScenarioEngine.Editor
                     if (trimmed.StartsWith("//", StringComparison.Ordinal) ||
                         trimmed.StartsWith("#", StringComparison.Ordinal))
                     {
-                        // Comments stay searchable through raw source lines.
                         AddTextHit(ScenarioSearchMatchKind.Comment, rawLine, trimmed, lineNumber);
                         continue;
                     }
@@ -204,12 +188,10 @@ namespace ScenarioEngine.Editor
                 string keyword = trimmed.Substring(1, keywordEnd - 1);
                 AddTextHit(ScenarioSearchMatchKind.CommandKeyword, rawLine, keyword, lineNumber);
 
-                // Command type names are searchable alongside keywords for discovered commands.
                 ScenarioTextCommandDescriptor descriptor = ScenarioTextParser.FindDescriptor(keyword);
                 if (descriptor?.CommandType != null)
                     AddTextHit(ScenarioSearchMatchKind.CommandKeyword, rawLine, descriptor.CommandType.Name, lineNumber);
 
-                // @set has no named arguments: the rest of the line is one assignment list.
                 if (descriptor?.CommandType == typeof(CommandSetVariable))
                 {
                     AddAssignmentTextHits(rawLine, trimmed.Substring(keywordEnd), lineNumber);
@@ -239,7 +221,7 @@ namespace ScenarioEngine.Editor
                 ScenarioSearchMatchKind kind = ClassifyArgument(argument.Key, argument.Value, out string matchedText);
                 if (kind == ScenarioSearchMatchKind.ConditionKey)
                 {
-                    foreach (string conditionKey in EnumerateConditionKeys(argument.Value))
+                    foreach (string conditionKey in ScenarioConditionTextParser.ReadConditionListKeys(argument.Value))
                         AddTextHit(ScenarioSearchMatchKind.ConditionKey, rawLine, conditionKey, lineNumber);
                     return;
                 }
@@ -247,7 +229,6 @@ namespace ScenarioEngine.Editor
                 AddTextHit(kind, rawLine, matchedText, lineNumber);
             }
 
-            /// <summary>Variable names inside an if: expression are condition keys; the whole expression is a command value.</summary>
             private void AddIfConditionHits(string rawLine, string conditionText, int lineNumber)
             {
                 if (ScenarioExpression.TryParse(conditionText, out ScenarioExpression condition, out _))
@@ -256,7 +237,6 @@ namespace ScenarioEngine.Editor
                 AddTextHit(ScenarioSearchMatchKind.CommandValue, rawLine, conditionText, lineNumber);
             }
 
-            /// <summary>Variable names in an assignment list are variable hits; values are command values.</summary>
             private void AddAssignmentTextHits(string rawLine, string assignmentText, int lineNumber)
             {
                 if (!ScenarioTextParser.TryParseAssignments(assignmentText, out List<VariableAssignment> assignments, out _))
@@ -279,10 +259,6 @@ namespace ScenarioEngine.Editor
                 }
             }
 
-            /// <summary>
-            /// Searches accepted positional argument syntax using the parser's own command
-            /// descriptors, so search never grows an independent text grammar.
-            /// </summary>
             private void SearchPositionalArguments(string rawLine, string trimmed,
                 ScenarioTextCommandDescriptor descriptor, int lineNumber)
             {
@@ -294,7 +270,7 @@ namespace ScenarioEngine.Editor
                     ScenarioSearchMatchKind kind = ClassifyArgument(argumentName, token, out string matchedText);
                     if (kind == ScenarioSearchMatchKind.ConditionKey)
                     {
-                        foreach (string conditionKey in EnumerateConditionKeys(token))
+                        foreach (string conditionKey in ScenarioConditionTextParser.ReadConditionListKeys(token))
                             AddTextHit(ScenarioSearchMatchKind.ConditionKey, rawLine, conditionKey, lineNumber);
                         continue;
                     }
@@ -317,7 +293,6 @@ namespace ScenarioEngine.Editor
                     return;
                 }
 
-                // Malformed or continuation source stays searchable as raw dialogue text.
                 AddTextHit(ScenarioSearchMatchKind.Dialogue, rawLine, trimmed, lineNumber);
             }
 
@@ -488,7 +463,6 @@ namespace ScenarioEngine.Editor
                 if (Contains(value, Needle)) AddHit(kind, BuildExcerpt(value, Needle), commandIndex: commandIndex);
             }
 
-            /// <summary>One hit stamped with this pass's scenario identity; duplicates of an earlier hit are dropped.</summary>
             private void AddHit(ScenarioSearchMatchKind kind, string excerpt, int line = 0, int column = 0, int commandIndex = -1)
             {
                 Add(Results, MaxResults, new ScenarioSearchResult
@@ -520,7 +494,6 @@ namespace ScenarioEngine.Editor
             }
 
             byPosition.Sort(static (left, right) => left.Position.CompareTo(right.Position));
-            // @choice uses an optional leading ID, so trailing positions align from the end.
             if (string.Equals(descriptor.Keyword, "choice", StringComparison.Ordinal) && tokenCount >= 2 &&
                 positionIndex == 0)
                 return "id";
@@ -536,7 +509,6 @@ namespace ScenarioEngine.Editor
             return positional;
         }
 
-        /// <summary>Splits a command line into its argument tokens the way the parser does; the keyword is returned without '@'.</summary>
         private static List<string> SplitArgumentTokens(string line, out string keyword)
         {
             keyword = null;
@@ -549,7 +521,6 @@ namespace ScenarioEngine.Editor
             return tokens;
         }
 
-        /// <summary>Removes the outer quotes of a token value; escapes stay as written.</summary>
         private static string Unquote(string value)
         {
             return value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"'
@@ -586,79 +557,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        internal static IEnumerable<string> EnumerateConditionKeys(string conditionText)
-        {
-            foreach (string part in SplitEscaped(conditionText, ';'))
-            {
-                string key = FirstEscapedPart(part, ':');
-                if (!string.IsNullOrEmpty(key)) yield return UnescapeConditionPart(key);
-            }
-        }
-
-        private static IEnumerable<string> SplitEscaped(string value, char separator)
-        {
-            if (string.IsNullOrEmpty(value)) yield break;
-            StringBuilder builder = new StringBuilder();
-            for (int index = 0; index < value.Length; index++)
-            {
-                char current = value[index];
-                if (current == '\\' && index + 1 < value.Length)
-                {
-                    builder.Append(current);
-                    index++;
-                    builder.Append(value[index]);
-                    continue;
-                }
-
-                if (current == separator)
-                {
-                    yield return builder.ToString();
-                    builder.Clear();
-                    continue;
-                }
-
-                builder.Append(current);
-            }
-
-            if (builder.Length > 0) yield return builder.ToString();
-        }
-
-        private static string FirstEscapedPart(string value, char separator)
-        {
-            for (int index = 0; index < value.Length; index++)
-            {
-                char current = value[index];
-                if (current == '\\' && index + 1 < value.Length)
-                {
-                    index++;
-                    continue;
-                }
-
-                if (current == separator) return value.Substring(0, index);
-            }
-
-            return value;
-        }
-
-        private static string UnescapeConditionPart(string value)
-        {
-            if (string.IsNullOrEmpty(value)) return value;
-            StringBuilder builder = new StringBuilder(value.Length);
-            for (int index = 0; index < value.Length; index++)
-            {
-                if (value[index] == '\\' && index + 1 < value.Length)
-                {
-                    index++;
-                    builder.Append(value[index]);
-                    continue;
-                }
-
-                builder.Append(value[index]);
-            }
-
-            return builder.ToString();
-        }
-
         private static string GetCommandKeyword(CommandBase command)
         {
             if (ScenarioCommandCatalog.TryGetDescriptor(command.GetType(), out ScenarioCommandDescriptor descriptor))
@@ -666,7 +564,6 @@ namespace ScenarioEngine.Editor
             return command.GetType().Name;
         }
 
-        /// <summary>Preserves the exact match column within the source line when it can be located.</summary>
         private static int FindMatchColumn(string rawLine, string value, string needle)
         {
             if (string.IsNullOrEmpty(rawLine) || string.IsNullOrEmpty(value) || string.IsNullOrEmpty(needle))

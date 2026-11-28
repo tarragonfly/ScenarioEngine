@@ -8,7 +8,6 @@ using static ScenarioEngine.ScenarioParseDiagnostics;
 
 namespace ScenarioEngine
 {
-    /// <summary>Reads if: expressions and condition: lists for @branch and @choice, and builds @branch and @nestbranch commands from them.</summary>
     internal static class ScenarioConditionTextParser
     {
         internal static CommandBase ParseBranchCommand(string keyword, Dictionary<string, string> named,
@@ -38,7 +37,6 @@ namespace ScenarioEngine
                 trueId, falseId);
         }
 
-        /// <summary>Parses the if:"expression" form of @branch, where the plain values are only the true and false targets.</summary>
         private static bool TryParseBranchIfForm(string keyword, Dictionary<string, string> named,
             List<string> positional, int lineNum, List<string> errors, out ConditionGroup conditionGroup)
         {
@@ -50,7 +48,6 @@ namespace ScenarioEngine
             return TryParseConditionExpression(keyword, named["if"], lineNum, errors, out conditionGroup);
         }
 
-        /// <summary>Parses the condition:"Key:Op; ..." [logic:All|Any] form of @branch.</summary>
         private static bool TryParseBranchConditionForm(string keyword, Dictionary<string, string> named,
             List<string> positional, int lineNum, List<string> errors, out ConditionGroup conditionGroup)
         {
@@ -62,10 +59,8 @@ namespace ScenarioEngine
             return TryParseConditionGroup(conditionRaw, logicRaw, lineNum, errors, out conditionGroup);
         }
 
-        /// <summary>The words targettype: accepts, in the order completion offers them; so and asset are shorthands for SoScenario.</summary>
         internal static readonly string[] TargetTypeWords = { "TextScenario", "SoScenario", "text", "so", "asset" };
 
-        /// <summary>The words logic: accepts.</summary>
         internal static readonly string[] LogicWords = { "All", "Any" };
 
         private static readonly Dictionary<string, ScenarioTargetType> s_targetTypeByWord =
@@ -78,7 +73,6 @@ namespace ScenarioEngine
                 ["asset"] = ScenarioTargetType.SoScenario,
             };
 
-        /// <summary>Reads the optional targettype: argument; TextScenario when it is absent.</summary>
         internal static bool TryParseTargetType(string keyword, Dictionary<string, string> named, int lineNum,
             List<string> errors, out ScenarioTargetType targetType)
         {
@@ -88,14 +82,12 @@ namespace ScenarioEngine
             return Fail(errors, lineNum, $"@{keyword} targettype must be TextScenario or SoScenario.");
         }
 
-        /// <summary>Reads All or Any, in any letter case.</summary>
         internal static bool TryParseLogic(string raw, out LogicMode mode)
         {
             mode = raw.Equals("any", StringComparison.OrdinalIgnoreCase) ? LogicMode.Any : LogicMode.All;
             return mode == LogicMode.Any || raw.Equals("all", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>Builds the goto or nest branch command variant for the parsed condition and targets.</summary>
         private static CommandBase CreateBranchCommand(string keyword, bool targetsSoScenarios,
             ConditionGroup condition, string trueId, string falseId)
         {
@@ -109,7 +101,6 @@ namespace ScenarioEngine
             return branch;
         }
 
-        /// <summary>Reads an if: expression into a condition group. random() is rejected: conditions run again on restore.</summary>
         internal static bool TryParseConditionExpression(string keyword, string text, int lineNum, List<string> errors,
             out ConditionGroup group)
         {
@@ -155,7 +146,6 @@ namespace ScenarioEngine
             return true;
         }
 
-        /// <summary>Parses one "Key:Operator[:CompareValue]" entry of a condition list.</summary>
         private static bool TryParseConditionEntry(string token, int lineNum, List<string> errors,
             out ScenarioCondition condition)
         {
@@ -177,6 +167,16 @@ namespace ScenarioEngine
                 CompareValue = parts.Length >= 3 ? UnescapeConditionPart(parts[2].Trim()) : string.Empty,
             };
             return true;
+        }
+
+        internal static IEnumerable<string> ReadConditionListKeys(string conditionList)
+        {
+            if (string.IsNullOrEmpty(conditionList)) yield break;
+            foreach (string entry in SplitConditionEntries(conditionList))
+            {
+                string key = UnescapeConditionPart(SplitCondition(entry.Trim())[0].Trim());
+                if (key.Length > 0) yield return key;
+            }
         }
 
         private static List<string> SplitConditionEntries(string value)
@@ -231,7 +231,6 @@ namespace ScenarioEngine
             return parts.ToArray();
         }
 
-        /// <summary>Turns \; \: and \\ back into ; : and \. Other backslashes stay as written.</summary>
         private static string UnescapeConditionPart(string value)
         {
             StringBuilder result = new StringBuilder(value.Length);
@@ -249,7 +248,6 @@ namespace ScenarioEngine
             return result.ToString();
         }
 
-        /// <summary>True when an entry looks like two conditions joined by the old ',' separator.</summary>
         private static bool HasCommaSeparatedCondition(string entry)
         {
             for (int comma = entry.IndexOf(','); comma >= 0; comma = entry.IndexOf(',', comma + 1))
