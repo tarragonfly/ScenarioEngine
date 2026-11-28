@@ -18,7 +18,7 @@ Add both lines to `Packages/manifest.json`:
 
 ```json
 "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
-"scenarioengine": "https://github.com/tarragonfly/ScenarioEngine.git?path=Packages/scenarioengine#0.1.2"
+"scenarioengine": "https://github.com/tarragonfly/ScenarioEngine.git?path=Packages/scenarioengine#0.1.3"
 ```
 
 UPM doesn't resolve git dependencies from a package manifest, so UniTask needs its own line. For local work on a clone of this repository, use a `file:` path relative to `Packages/`, for example `"scenarioengine": "file:../../ScenarioEngine/Packages/scenarioengine"`.

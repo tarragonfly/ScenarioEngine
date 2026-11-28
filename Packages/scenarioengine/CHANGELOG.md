@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 - 2026-11-28
+
+- The runtime cache test for text IDs swaps the scenario entry with `Remove` and `Add` and needs no warning suppression.
+
 ## 0.1.2 - 2026-11-28
 
 - The editor tests that swap in a temporary blackboard preset turn off the game's resource and binding validation callbacks while it is active, so a game's scene wiring rules don't fail them.
