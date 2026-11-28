@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 - 2026-11-28
+
+- The editor tests that swap in a temporary blackboard preset turn off the game's resource and binding validation callbacks while it is active, so a game's scene wiring rules don't fail them.
+
 ## 0.1.1 - 2026-11-28
 
 - The package's test assemblies compile only when `scenarioengine` is listed in `testables`. In 0.1.0 they compiled in every project and failed without the test helpers.
