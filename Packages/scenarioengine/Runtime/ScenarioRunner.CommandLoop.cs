@@ -93,7 +93,6 @@ namespace ScenarioEngine
             return "normal";
         }
 
-        /// <summary>Runs one scenario's commands, top-level or nested; when restoring, first replays up to the saved frame.</summary>
         internal async UniTask RunScenarioCommandsAsync(IScenario scenario, Queue<ScenarioFrame> restorePath,
             CancellationToken ct, int initialStartIndex = 0)
         {
@@ -103,30 +102,35 @@ namespace ScenarioEngine
             if (!ValidateCommandsBeforeRun(scenario)) return;
             ClearCommandErrors(scenario);
 
-            int startIndex = isRestoringThisLevel
-                ? await ReplayCommandsBeforeSavedFrameAsync(scenario, restorePath, ct)
-                : initialStartIndex;
-            // A failed saved-path replay has already reported its failure.
-            if (LastFailure != null) return;
+            int startIndex = initialStartIndex;
+            int invocationOrdinal;
+            if (isRestoringThisLevel)
+            {
+                if (!TryTakeSavedFrame(scenario, restorePath, out startIndex)) return;
+                invocationOrdinal = GetLastInvocationOrdinal(scenario.ScenarioId);
+            }
+            else invocationOrdinal = GetNextInvocationOrdinal(scenario.ScenarioId);
 
-            int invocationOrdinal = isRestoringThisLevel ? GetLastInvocationOrdinal(scenario.ScenarioId) : GetNextInvocationOrdinal(scenario.ScenarioId);
             ScenarioFrame frame = new ScenarioFrame
             {
                 ScenarioId = scenario.ScenarioId,
-                CommandIndex = startIndex,
+                CommandIndex = isRestoringThisLevel ? 0 : startIndex,
                 InvocationOrdinal = invocationOrdinal,
             };
             _currentStack.Add(frame);
             _currentScenarioInstances.Add(scenario);
-            InvokeSafely(OnScenarioStart, scenario.ScenarioId, "scenario start");
-            RecordTrace(ScenarioTraceEventKind.ScenarioStarted, scenario.ScenarioId, startIndex,
-                $"Scenario '{scenario.ScenarioId}' started.");
+            bool started = false;
             bool resumesAtStartIndex = isRestoringThisLevel && restorePath.Count == 0;
             try
             {
+                if (isRestoringThisLevel && !await ReplayCommandsBeforeSavedFrameAsync(scenario, frame, startIndex, ct)) return;
+
+                started = true;
+                InvokeSafely(OnScenarioStart, scenario.ScenarioId, "scenario start");
+                RecordTrace(ScenarioTraceEventKind.ScenarioStarted, scenario.ScenarioId, startIndex,
+                    $"Scenario '{scenario.ScenarioId}' started.");
                 for (int i = startIndex; i < scenario.Commands.Count; i++)
                 {
-                    // Mutate the frame in-place (ScenarioFrame is a class)
                     frame.CommandIndex = i;
                     _lastCommandIndex = i;
                     if (!await ExecuteScenarioStepAsync(scenario, i, resumesAtStartIndex && i == startIndex, ct)) return;
@@ -139,10 +143,14 @@ namespace ScenarioEngine
                     _currentStack.RemoveAt(_currentStack.Count - 1);
                     _currentScenarioInstances.RemoveAt(_currentScenarioInstances.Count - 1);
                 }
-                InvokeSafely(OnScenarioEnd, scenario.ScenarioId, "scenario end");
-                if (LastFailure == null)
-                    RecordTrace(ScenarioTraceEventKind.ScenarioCompleted, scenario.ScenarioId, startIndex,
-                        $"Scenario '{scenario.ScenarioId}' completed.");
+
+                if (started)
+                {
+                    InvokeSafely(OnScenarioEnd, scenario.ScenarioId, "scenario end");
+                    if (LastFailure == null)
+                        RecordTrace(ScenarioTraceEventKind.ScenarioCompleted, scenario.ScenarioId, startIndex,
+                            $"Scenario '{scenario.ScenarioId}' completed.");
+                }
             }
         }
 
@@ -177,50 +185,53 @@ namespace ScenarioEngine
             }
         }
 
-        /// <summary>
-        /// Dequeues this scenario's saved frame and replays the commands before it in restore
-        /// mode. Returns the saved command index to resume from, or -1 after reporting why the
-        /// saved path could not be reconstructed.
-        /// </summary>
-        private async UniTask<int> ReplayCommandsBeforeSavedFrameAsync(IScenario scenario, Queue<ScenarioFrame> restorePath,
-            CancellationToken ct)
+        private bool TryTakeSavedFrame(IScenario scenario, Queue<ScenarioFrame> restorePath, out int startIndex)
         {
             ScenarioFrame targetFrame = restorePath.Dequeue();
-            int startIndex = targetFrame.CommandIndex;
+            startIndex = targetFrame.CommandIndex;
             int expectedInvocationOrdinal = GetNextInvocationOrdinal(scenario.ScenarioId);
             if (targetFrame.InvocationOrdinal != expectedInvocationOrdinal)
             {
                 ReportFailure(scenario.ScenarioId, startIndex, null, "restore",
                     $"Saved invocation {targetFrame.InvocationOrdinal} does not match reconstructed invocation {expectedInvocationOrdinal}.");
-                return -1;
+                return false;
             }
+
             if (startIndex < 0 || startIndex > scenario.Commands.Count)
             {
                 ReportFailure(scenario.ScenarioId, startIndex, null, "restore",
                     $"Saved command index {startIndex} is outside this scenario's command range.");
-                return -1;
+                return false;
             }
 
+            return true;
+        }
+
+        private async UniTask<bool> ReplayCommandsBeforeSavedFrameAsync(IScenario scenario, ScenarioFrame frame, int startIndex,
+            CancellationToken ct)
+        {
             for (int i = 0; i < startIndex; i++)
             {
                 CommandBase restoredCommand = scenario.Commands[i];
                 if (restoredCommand == null)
                 {
                     ReportFailure(scenario.ScenarioId, i, null, "restore", "Saved path includes a null command.");
-                    return -1;
+                    return false;
                 }
 
+                frame.CommandIndex = i;
                 SetCommandContext(scenario, i, restoredCommand);
                 await ExecuteCommandAsync(scenario, i, restoredCommand, "restore", ct);
                 ct.ThrowIfCancellationRequested();
-                if (LastFailure != null) return -1;
+                if (LastFailure != null) return false;
                 if (restoredCommand.HasError)
                 {
                     ReportFailure(scenario.ScenarioId, i, restoredCommand, "restore", restoredCommand.ErrorMessage);
-                    return -1;
+                    return false;
                 }
             }
-            return startIndex;
+
+            return true;
         }
 
         /// <summary>
