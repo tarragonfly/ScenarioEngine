@@ -11,10 +11,12 @@ namespace ScenarioEngine.Editor.Tests
         private const string PresetPath = "Assets/__TemporaryBlackboardPreset.asset";
 
         private readonly string _settings;
+        private readonly IDisposable _projectValidationSuppression;
 
         public TemporaryBlackboardPreset(params BlackboardPresetEntry[] entries)
         {
             _settings = EditorJsonUtility.ToJson(ScenarioEngineSettings.instance);
+            _projectValidationSuppression = ScenarioBuildValidator.SuppressResourceAndBindingValidationForGeneratedContent();
             ScenarioBlackboardPreset preset = ScriptableObject.CreateInstance<ScenarioBlackboardPreset>();
             preset.Entries.AddRange(entries);
             AssetDatabase.CreateAsset(preset, PresetPath);
@@ -33,6 +35,7 @@ namespace ScenarioEngine.Editor.Tests
         {
             EditorJsonUtility.FromJsonOverwrite(_settings, ScenarioEngineSettings.instance);
             AssetDatabase.DeleteAsset(PresetPath);
+            _projectValidationSuppression.Dispose();
             ScenarioProjectIndex.Invalidate();
         }
     }
