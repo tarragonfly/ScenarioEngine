@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &1
+MonoBehaviour:
+  m_ObjectHideFlags: 53
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd04970ea17f4f48b1dc01f5f5f9d6a5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ScenarioEngine.Editor::ScenarioEngine.Editor.ScenarioEngineSettings
+  SoScenariosRootPath: Assets/Basic Dialogue/Scenarios/Assets
+  TextScenariosRootPath: Assets/Basic Dialogue/Scenarios/Text
+  ScenarioDatabasePath: Assets/Basic Dialogue/Scenarios/Database/_ScenarioDatabase.asset
+  BlackboardPresetPath: Assets/Basic Dialogue/Scenarios/Database/_DefaultBlackboardPreset.asset
+  CharactersAssetPath: Assets/Basic Dialogue/Scenarios/Characters.asset
+  RunnerPrefabPath: 
+  PreviewPanelSettingsPath: 
