@@ -1,0 +1,769 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+using Cysharp.Threading.Tasks;
+
+using NUnit.Framework;
+
+using ScenarioEngine.Testing;
+
+using UnityEditor;
+
+using UnityEngine;
+using UnityEngine.TestTools;
+
+using Is = NUnit.Framework.Is;
+using Object = UnityEngine.Object;
+
+namespace ScenarioEngine.Tests
+{
+    public sealed class ScenarioRunContractTests
+    {
+        private readonly List<Object> _created = new List<Object>();
+        private ScenarioRunner _runner;
+        private ScenarioDatabase _database;
+
+        [SetUp]
+        public void SetUp()
+        {
+            GameObject runnerObject = new GameObject("Scenario Runner");
+            _created.Add(runnerObject);
+            _runner = runnerObject.AddComponent<ScenarioRunner>();
+            _database = ScriptableObject.CreateInstance<ScenarioDatabase>();
+            _created.Add(_database);
+            _runner.Database = _database;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int i = _created.Count - 1; i >= 0; i--)
+            {
+                if (_created[i] != null)
+                {
+                    Object.DestroyImmediate(_created[i]);
+                }
+            }
+
+            _created.Clear();
+        }
+
+        [TestCase("null")]
+        [TestCase("dialogue")]
+        [TestCase("choice")]
+        public async Task InvalidCommand_FailsOnceAndNeverExecutesTheTail(string kind)
+        {
+            if (kind == "dialogue")
+            {
+                AddNarrator();
+            }
+
+            CommandBase command = null;
+            if (kind == "dialogue") command = new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" };
+            else if (kind == "choice") command = Choice("FixTarget");
+            bool tailRan = false;
+            SoScenario source = NewScenarioInDatabase("FixSource", command, new CallbackCommand((_, _) =>
+            {
+                tailRan = true;
+                return UniTask.CompletedTask;
+            }));
+            int completions = 0;
+            int ends = 0;
+            _runner.OnRunCompleted += _ => completions++;
+            _runner.OnScenarioRunEnd += () => ends++;
+            if (command != null)
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[Command(TextDialogue|Choice)\].*UI is unavailable"));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[ScenarioRunner\].*(null command|UI is unavailable)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(source);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(result.CommandIndex, Is.Zero);
+            Assert.That(tailRan, Is.False);
+            Assert.That(completions, Is.EqualTo(1));
+            Assert.That(ends, Is.EqualTo(1));
+            Assert.That(_runner.IsRunning, Is.False);
+        }
+
+        [Test]
+        public async Task SubscriberExceptions_DoNotSuppressOtherSubscribersOrCompletion()
+        {
+            int commands = 0;
+            int ends = 0;
+            int completions = 0;
+            _runner.OnBeforeCommandExecute += (_, _, _) => throw new InvalidOperationException("Fix observer");
+            _runner.OnBeforeCommandExecute += (_, _, _) => commands++;
+            _runner.OnScenarioRunEnd += () => throw new InvalidOperationException("Fix observer");
+            _runner.OnScenarioRunEnd += () => ends++;
+            _runner.OnRunCompleted += _ => throw new InvalidOperationException("Fix observer");
+            _runner.OnRunCompleted += _ => completions++;
+            for (int index = 0; index < 3; index++)
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[ScenarioRunner\].*subscriber threw"));
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(NewScenarioInDatabase("FixObservers",
+                Set("FixFlag=true")));
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.Blackboard.GetBool("FixFlag"), Is.True);
+            Assert.That(new[] { commands, ends, completions }, Is.EqualTo(new[] { 1, 1, 1 }));
+            Assert.That(_runner.IsRunning, Is.False);
+        }
+
+        [Test]
+        public async Task ConcurrentPlayRestoreStop_SupersedesQueuedRequestsWithoutDuplicateCompletion()
+        {
+            AddNarrator();
+            UniTaskCompletionSource cleanup = new UniTaskCompletionSource();
+            UniTaskCompletionSource waiting = new UniTaskCompletionSource();
+            SoScenario slow = NewScenarioInDatabase("FixSlow", new CallbackCommand((_, ct) => waiting.Task.AttachExternalCancellation(ct),
+                () => cleanup.Task));
+            SoScenario target = NewScenarioInDatabase("FixTarget", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" });
+            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            List<ScenarioRunResult> results = new List<ScenarioRunResult>();
+            _runner.OnRunCompleted += results.Add;
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(slow).AsTask();
+            Task<ScenarioRunResult> play = _runner.PlayScenarioAsync(target).AsTask();
+            Task<ScenarioRunResult> restore = _runner.RestoreStateAsync(State(target)).AsTask();
+            Task stop = _runner.StopScenarioAsync().AsTask();
+            Assert.That(stop.IsCompleted, Is.False, "Cancellation cleanup must retain ownership until it finishes.");
+            cleanup.TrySetResult();
+            await stop;
+            ScenarioRunResult[] completed = await Task.WhenAll(active, play, restore);
+            _runner.OnRunCompleted -= results.Add;
+            Assert.That(completed.Select(item => item.Status), Is.EqualTo(new[]
+                { ScenarioRunStatus.Cancelled, ScenarioRunStatus.Replaced, ScenarioRunStatus.Replaced }));
+            Assert.That(results.Count, Is.EqualTo(3));
+            Assert.That(results.Select(item => item.RunId).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(_runner.IsRunning, Is.False);
+            Assert.That((await _runner.PlayScenarioAsync(target)).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [TestCase("version1")]
+        [TestCase("version4")]
+        [TestCase("database")]
+        [TestCase("hash")]
+        [TestCase("json")]
+        public async Task MalformedRestore_LeavesHealthyRunAndBlackboardUntouched(string corruption)
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            SoScenario source = NewScenarioInDatabase("FixSave", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" });
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            _runner.Blackboard.SetInt("FixValue", 7);
+            string runId = _runner.RunId;
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            SequencerState state = capture.State;
+            switch (corruption)
+            {
+                case "version1": state.Version = 1; break;
+                // Format 4 stored content-derived choice IDs; format 5 stores authored, optional ones.
+                case "version4": state.Version = 4; break;
+                case "database": state.DatabaseIdentity = "FixOther"; break;
+                case "hash": state.CallStack[0].ScenarioContentHash = "FixOther"; break;
+                case "json": state.BlackboardJson = "[{\"Key\":\"FixValue\",\"Type\":\"int\",\"Value\":99},null]"; break;
+            }
+            ScenarioRunResult rejected = await _runner.RestoreStateAsync(state);
+            Assert.That(rejected.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(rejected.Message, Is.Not.Empty);
+            Assert.That(_runner.IsRunning, Is.True);
+            Assert.That(_runner.RunId, Is.EqualTo(runId));
+            Assert.That(_runner.Blackboard.GetInt("FixValue"), Is.EqualTo(7));
+            Assert.That(_runner.LastFailure, Is.Null);
+            advance.TrySetResult();
+            Assert.That((await active).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public async Task UnansweredChoice_ShowsChoicesAndWaitsBeforeNormalTargetExecution()
+        {
+            int oneShots = 0;
+            int stateReplays = 0;
+            int targets = 0;
+            NewScenarioInDatabase("FixTarget", new CallbackCommand((runner, _) =>
+            {
+                Assert.That(runner.IsRestoring, Is.False);
+                targets++;
+                return UniTask.CompletedTask;
+            }));
+            SoScenario source = NewScenarioInDatabase("FixChoice",
+                Set("FixValue=1"),
+                new CallbackCommand(() => oneShots++),
+                new CallbackCommand(() => stateReplays++, ScenarioRestorePolicy.ReplayState),
+                Choice("FixTarget"));
+            UniTaskCompletionSource<int> answer = new UniTaskCompletionSource<int>();
+            int choiceRequestCount = 0;
+            _runner.OnChoiceRequested = (choices, ct) =>
+            {
+                Assert.That(choices[0].ChoiceId, Is.EqualTo("FixChoice"));
+                choiceRequestCount++;
+                return answer.Task.AttachExternalCancellation(ct);
+            };
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            _runner.Blackboard.SetInt("FixValue", 9);
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            await _runner.StopScenarioAsync();
+            Assert.That((await active).Status, Is.EqualTo(ScenarioRunStatus.Cancelled));
+            answer = new UniTaskCompletionSource<int>();
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+            Assert.That(restored.IsCompleted, Is.False);
+            Assert.That(choiceRequestCount, Is.EqualTo(2));
+            Assert.That(targets, Is.Zero);
+            Assert.That(_runner.Blackboard.GetInt("FixValue"), Is.EqualTo(9));
+            Assert.That(oneShots, Is.EqualTo(1));
+            Assert.That(stateReplays, Is.EqualTo(2));
+            answer.TrySetResult(0);
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(targets, Is.EqualTo(1));
+            Assert.That(_runner.DecisionHistory, Has.Count.EqualTo(1));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task Restore_ChecksContentOfPreviouslyExitedChoiceScenario(bool rewriteChoice)
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            NewScenarioInDatabase("DecisionEnd", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            CommandChoice choice = Choice("DecisionEnd");
+            SoScenario source = NewScenarioInDatabase("DecisionStart", choice);
+            _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            Assert.That(capture.State.CallStack.Any(frame => frame.ScenarioId == "DecisionStart"), Is.False);
+            Assert.That(capture.State.DecisionHistory[0].ScenarioContentHash, Is.EqualTo(_database.GetContentHash("DecisionStart")));
+            await _runner.StopScenarioAsync();
+            await active;
+            if (rewriteChoice)
+            {
+                choice.Choices[0].Label = "A different decision with the same permanent ID";
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Save state decision 0 belongs to changed scenario content"));
+            }
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+            if (rewriteChoice)
+            {
+                Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Failed));
+                Assert.That(_runner.IsRunning, Is.False);
+            }
+            else
+            {
+                Assert.That(restored.IsCompleted, Is.False);
+                advance.TrySetResult();
+                Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+                Assert.That(_runner.DecisionHistory[0].ScenarioContentHash, Is.EqualTo(capture.State.DecisionHistory[0].ScenarioContentHash));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task Restore_UnnamedChoiceUsesOptionAndRejectsAChangedChoiceId(bool changeSavedChoiceId)
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            NewScenarioInDatabase("UnnamedEnd", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            CommandChoice choice = Choice("UnnamedEnd");
+            choice.Choices[0].ChoiceId = string.Empty;
+            SoScenario source = NewScenarioInDatabase("UnnamedStart", choice);
+            string madeChoiceId = "not called";
+            _runner.OnChoiceMade += (choiceId, _) => madeChoiceId = choiceId;
+            _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            Assert.That(madeChoiceId, Is.Null.Or.Empty);
+            Assert.That(capture.State.DecisionHistory[0].ChoiceId, Is.Null.Or.Empty);
+            Assert.That(capture.State.DecisionHistory[0].SelectedIndex, Is.Zero);
+            await _runner.StopScenarioAsync();
+            await active;
+            if (changeSavedChoiceId)
+            {
+                capture.State.DecisionHistory[0].ChoiceId = "BuyMap";
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("no longer matches choice 'BuyMap'"));
+            }
+
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+            if (changeSavedChoiceId)
+            {
+                Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Failed));
+                return;
+            }
+
+            Assert.That(restored.IsCompleted, Is.False);
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [TestCase("missing", false)]
+        [TestCase("missing", true)]
+        [TestCase("unknown", false)]
+        [TestCase("unknown", true)]
+        public async Task Dialogue_FailsWhenCharacterCannotBeResolved(string resolutionFailure, bool fastForward)
+        {
+            if (resolutionFailure != "missing") AddNarrator();
+
+            int dialogueCalls = 0;
+            bool tailRan = false;
+            _runner.OnDialogueRequested = (_, _, _, _) =>
+            {
+                dialogueCalls++;
+                return UniTask.CompletedTask;
+            };
+            List<CommandBase> commands = new List<CommandBase>();
+            if (fastForward)
+            {
+                commands.Add(new CallbackCommand((runner, _) =>
+                {
+                    runner.TriggerFastForward();
+                    return UniTask.CompletedTask;
+                }));
+            }
+
+            CommandTextDialogue dialogue = new CommandTextDialogue
+            {
+                SpeakerId = resolutionFailure == "unknown" ? "UNKNOWN" : "NAR",
+                DialogueLine = "Fix",
+            };
+            commands.Add(dialogue);
+            commands.Add(new CallbackCommand((_, _) =>
+            {
+                tailRan = true;
+                return UniTask.CompletedTask;
+            }));
+            SoScenario source = NewScenarioInDatabase("FixSpeakerFailure", commands.ToArray());
+            int commandIndex = fastForward ? 1 : 0;
+            string executionMode = fastForward ? "fast-forward" : "normal";
+            string failureMessage = resolutionFailure == "unknown"
+                ? "Speaker 'UNKNOWN' is not a character in the characters asset."
+                : "The scenario database has no characters asset. Run Tools > Scenario Engine > Validate All Scenarios.";
+            LogAssert.Expect(LogType.Error, $"[CommandTextDialogue] CommandTextDialogue: {failureMessage}");
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(
+                $@"\[ScenarioRunner\].*Scenario 'FixSpeakerFailure', command \[{commandIndex}\] CommandTextDialogue, {executionMode}: CommandTextDialogue: {System.Text.RegularExpressions.Regex.Escape(failureMessage)}"));
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(source);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(result.CommandIndex, Is.EqualTo(commandIndex));
+            Assert.That(_runner.LastFailure.ExecutionMode, Is.EqualTo(executionMode));
+            Assert.That(dialogue.HasError, Is.True);
+            Assert.That(dialogueCalls, Is.Zero);
+            Assert.That(tailRan, Is.False);
+        }
+
+        [Test]
+        public async Task HeadlessFastForward_AllowsMissingDialogueUiForRegisteredSpeaker()
+        {
+            AddNarrator();
+            SoScenario source = NewScenarioInDatabase("FixHeadlessDialogue",
+                new CallbackCommand((runner, _) =>
+                {
+                    runner.TriggerFastForward();
+                    return UniTask.CompletedTask;
+                }),
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" });
+            ScenarioRunOptions options = new ScenarioRunOptions { AllowHeadlessFallback = true };
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(source, options);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.LastFailure, Is.Null);
+        }
+
+        [Test]
+        public async Task HeadlessRun_CompletesADialogueLineAtOnceWithNoDialogueUi()
+        {
+            AddNarrator();
+            bool tailRan = false;
+            SoScenario source = NewScenarioInDatabase("FixHeadlessLine",
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" },
+                new CallbackCommand(() => tailRan = true));
+            ScenarioRunOptions options = new ScenarioRunOptions { AllowHeadlessFallback = true };
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(source, options);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.LastFailure, Is.Null);
+            Assert.That(tailRan, Is.True);
+        }
+
+        [TestCase(false, 3)]
+        [TestCase(true, 9)]
+        public async Task PreviewSetup_ConstructsStateAndRunsSelectionNormallyOnce(bool replay, int expected)
+        {
+            NewScenarioInDatabase("FixLeaf", Set("FixValue=9"));
+            int selectedCalls = 0;
+            int callbacks = 0;
+            _runner.OnDialogueRequested = (_, _, _, _) => { callbacks++; return UniTask.CompletedTask; };
+            SoScenario root = NewScenarioInDatabase("FixPreview",
+                Set("FixValue=7"),
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Skip this" },
+                new CommandDelay { DelaySeconds = 10000 },
+                new CommandSetGameObject { TargetName = "No world lookup during setup" },
+                new CommandLog { Message = "Fix setup log" },
+                new CommandNestScenario { TargetScenarioId = "FixLeaf" },
+                new CommandNestScenario { TargetScenarioId = "FixLeaf" },
+                new CallbackCommand((runner, _) =>
+                {
+                    Assert.That(runner.IsPreviewSetup || runner.IsRestoring || runner.IsFastForwarding, Is.False);
+                    Assert.That(runner.Blackboard.GetInt("FixValue"), Is.EqualTo(expected));
+                    selectedCalls++;
+                    return UniTask.CompletedTask;
+                }));
+            ScenarioRunOptions options = ScenarioRunOptions.CreatePreview(7);
+            options.PreviewStartMode = replay ? ScenarioPreviewStartMode.ReplaySetupToSelection : ScenarioPreviewStartMode.StartCleanAtSelection;
+            options.VariableOverrides.Add(new ScenarioVariableOverride { Key = "FixValue", Value = "3", Type = VariableType.Int });
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(root, options);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(selectedCalls, Is.EqualTo(1));
+            Assert.That(callbacks, Is.Zero);
+            Assert.That(_runner.TraceHistory.Count(item => item.Kind == ScenarioTraceEventKind.ScenarioStarted && item.ScenarioId == "FixLeaf"), Is.EqualTo(replay ? 2 : 0));
+            Assert.That(_runner.TraceHistory.Any(item => item.Message == "Setup log: Fix setup log"), Is.EqualTo(replay));
+        }
+
+        [Test]
+        public async Task PreviewSetup_UnknownCommandBlocksWithoutExecutingAndRunnerRemainsReusable()
+        {
+            int effects = 0;
+            SoScenario root = NewScenarioInDatabase("FixUnknown", new CallbackCommand(() => effects++),
+                Set("FixTail=true"));
+            ScenarioRunOptions options = ScenarioRunOptions.CreatePreview(1);
+            options.PreviewStartMode = ScenarioPreviewStartMode.ReplaySetupToSelection;
+            ScenarioRunResult blocked = await _runner.PlayScenarioAsync(root, options);
+            Assert.That(blocked.Status, Is.EqualTo(ScenarioRunStatus.PreviewSetupBlocked));
+            Assert.That(blocked.Message, Does.Contain("no explicit safe setup rule"));
+            Assert.That(effects, Is.Zero);
+            Assert.That(_runner.Blackboard.GetBool("FixTail"), Is.False);
+            Assert.That(_runner.IsRunning || _runner.IsPreviewSetup, Is.False);
+            Assert.That((await _runner.PlayScenarioAsync(root)).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(effects, Is.EqualTo(1));
+        }
+
+        [TestCase("none")]
+        [TestCase("unnamed")]
+        [TestCase("revision")]
+        [TestCase("target")]
+        [TestCase("kind")]
+        [TestCase("visit")]
+        [TestCase("root")]
+        [TestCase("removed")]
+        [TestCase("unavailable")]
+        [TestCase("schema")]
+        public async Task PreviewSetup_RequiresExactDecisionAndNeverCallsChoiceUi(string corruption)
+        {
+            NewScenarioInDatabase("FixTarget");
+            CommandChoice choice = Choice("FixTarget");
+            // An unnamed option is identified by its position in the choice command.
+            if (corruption == "unnamed") choice.Choices[0].ChoiceId = string.Empty;
+            SoScenario root = NewScenarioInDatabase("FixDecision", choice, Set("FixTail=true"));
+            int callbacks = 0;
+            _runner.OnChoiceRequested = (_, _) => { callbacks++; return UniTask.FromResult(0); };
+            ScenarioRunOptions options = ScenarioRunOptions.CreatePreview(1);
+            options.PreviewStartMode = ScenarioPreviewStartMode.ReplaySetupToSelection;
+            ScenarioRunResult first = await _runner.PlayScenarioAsync(root, options);
+            Assert.That(first.Status, Is.EqualTo(ScenarioRunStatus.PreviewSetupBlocked));
+            ScenarioPreviewChoice question = _runner.PendingPreviewChoice;
+            Assert.That(question.Options[0].ChoiceId, corruption == "unnamed" ? Is.Empty : Is.EqualTo("FixChoice"));
+            Assert.That(question.Options[0].OptionIndex, Is.Zero);
+            ScenarioPreviewDecision answer = question.Location.Clone();
+            answer.ChoiceId = question.Options[0].ChoiceId;
+            answer.OptionIndex = question.Options[0].OptionIndex;
+            answer.TargetScenarioId = "FixTarget";
+            answer.TargetType = ScenarioTargetType.SoScenario;
+            options.PreviewDecisions.Add(answer);
+            switch (corruption)
+            {
+                case "revision": answer.SourceRevisionHash = "stale"; break;
+                case "target": answer.TargetScenarioId = "changed"; break;
+                case "kind": answer.TargetType = ScenarioTargetType.TextScenario; break;
+                case "visit": answer.InvocationOrdinal++; break;
+                case "root": answer.RootScenarioId = "AnotherRoot"; break;
+                case "removed": choice.Choices.Clear(); break;
+                case "unavailable":
+                    choice.Choices[0].AvailabilityCondition = new ConditionGroup
+                    {
+                        Conditions = new List<ScenarioCondition> { new ScenarioCondition { VariableKey = "FixUnavailable", Operator = ConditionOperator.IsTrue } }
+                    };
+                    break;
+                case "schema":
+                    ScenarioBlackboardPreset defaultPreset = ScriptableObject.CreateInstance<ScenarioBlackboardPreset>();
+                    _created.Add(defaultPreset);
+                    SetSerializedField(_runner, "_defaultPreset", defaultPreset);
+                    defaultPreset.Entries.Add(new BlackboardPresetEntry { Key = "FixNewSchemaKey", Type = VariableType.Int });
+                    break;
+            }
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(root, options);
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.PreviewSetupBlocked));
+            Assert.That(callbacks, Is.Zero);
+            Assert.That(_runner.Blackboard.GetBool("FixTail"), Is.False);
+            if (corruption == "none" || corruption == "unnamed")
+            {
+                Assert.That(result.Message, Does.Contain("leaves the root selection unreachable"));
+                Assert.That(_runner.PendingPreviewChoice, Is.Null);
+            }
+            else Assert.That(_runner.PendingPreviewChoice, Is.Not.Null);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task PreviewSetup_CancellationAndFailureSuppressTail(bool fail)
+        {
+            NewScenarioInDatabase("FixBlockedLeaf", new PreviewSetupStopCommand(fail));
+            SoScenario root = NewScenarioInDatabase("FixSetupStop", new CommandNestScenario { TargetScenarioId = "FixBlockedLeaf" },
+                Set("FixTail=true"));
+            ScenarioRunOptions options = ScenarioRunOptions.CreatePreview(1);
+            options.PreviewStartMode = ScenarioPreviewStartMode.ReplaySetupToSelection;
+            if (fail) LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[ScenarioRunner\].*Fix setup failure"));
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(root, options);
+            Assert.That(result.Status, Is.EqualTo(fail ? ScenarioRunStatus.Failed : ScenarioRunStatus.Cancelled));
+            Assert.That(_runner.Blackboard.GetBool("FixTail"), Is.False);
+            Assert.That(_runner.IsRunning || _runner.IsPreviewSetup, Is.False);
+        }
+
+        [Test]
+        public async Task ChoiceSet_AppliesOnPickBeforeTheTarget_AndRestoreDoesNotApplyAgain()
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            int goldSeenByTarget = -1;
+            NewScenarioInDatabase("FixShop", new CallbackCommand((runner, _) =>
+            {
+                goldSeenByTarget = runner.Blackboard.GetInt("FixGold");
+                return UniTask.CompletedTask;
+            }), new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            CommandChoice choice = Choice("FixShop");
+            choice.Choices[0].Assignments = Set("FixGold-=3; FixHasMap=true").Assignments;
+            SoScenario source = NewScenarioInDatabase("FixMarket", Set("FixGold=10"), choice);
+            _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            Assert.That(goldSeenByTarget, Is.EqualTo(7));
+            Assert.That(_runner.Blackboard.GetBool("FixHasMap"), Is.True);
+            Assert.That(_runner.DecisionHistory, Has.Count.EqualTo(1));
+            await _runner.StopScenarioAsync();
+            await active;
+
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+            Assert.That(restored.IsCompleted, Is.False);
+            Assert.That(_runner.Blackboard.GetInt("FixGold"), Is.EqualTo(7), "Restore loads the saved blackboard and never repeats the write.");
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public async Task PreviewInferredVariables_ReplaceTheDatabaseTypesForUnsavedEdits()
+        {
+            _runner.UsePreviewInferredVariables(new List<InferredVariable>
+            {
+                new InferredVariable { Key = "FixScore", Type = VariableType.Float },
+            });
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(NewScenarioInDatabase("FixUnsaved", Set("FixScore=1; FixScore+=0.5")));
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.Blackboard.Variables["FixScore"], Is.EqualTo(1.5f));
+        }
+
+        [Test]
+        public async Task ChoiceSet_FailingWriteRecordsNoDecisionAndRequestsNoTarget()
+        {
+            bool targetRan = false;
+            NewScenarioInDatabase("FixShop", new CallbackCommand(() => targetRan = true));
+            CommandChoice choice = Choice("FixShop");
+            choice.Choices[0].Assignments = Set("FixHasMap=true; FixGold='rich'").Assignments;
+            SoScenario source = NewScenarioInDatabase("FixMarket", Set("FixGold=10"), choice);
+            _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[CommandChoice\].*could not set its variables"));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[ScenarioRunner\].*could not set its variables"));
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(source);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(_runner.Blackboard.Has("FixHasMap"), Is.False);
+            Assert.That(_runner.Blackboard.GetInt("FixGold"), Is.EqualTo(10));
+            Assert.That(_runner.DecisionHistory, Is.Empty);
+            Assert.That(targetRan, Is.False);
+        }
+
+        [Test]
+        public async Task PreviewSetup_StoredDecisionAppliesItsChoiceSetOnce()
+        {
+            NewScenarioInDatabase("FixTarget");
+            CommandChoice choice = Choice("FixTarget");
+            choice.Choices[0].Assignments = Set("FixPicked+=1").Assignments;
+            SoScenario root = NewScenarioInDatabase("FixDecision", choice, Set("FixTail=true"));
+            ScenarioRunOptions options = ScenarioRunOptions.CreatePreview(1);
+            options.PreviewStartMode = ScenarioPreviewStartMode.ReplaySetupToSelection;
+            await _runner.PlayScenarioAsync(root, options);
+            ScenarioPreviewChoice question = _runner.PendingPreviewChoice;
+            ScenarioPreviewDecision answer = question.Location.Clone();
+            answer.ChoiceId = question.Options[0].ChoiceId;
+            answer.OptionIndex = question.Options[0].OptionIndex;
+            answer.TargetScenarioId = "FixTarget";
+            answer.TargetType = ScenarioTargetType.SoScenario;
+            options.PreviewDecisions.Add(answer);
+
+            await _runner.PlayScenarioAsync(root, options);
+
+            Assert.That(_runner.Blackboard.GetInt("FixPicked"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Restore_RejectsSaveWhenAnInferredVariableTypeChanged()
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixGold", Type = VariableType.Int });
+            SoScenario source = NewScenarioInDatabase("FixSaved", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            await _runner.StopScenarioAsync();
+            await active;
+
+            _database.InferredVariables[0].Type = VariableType.Float;
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("inferred variable types"));
+            ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);
+
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+        }
+
+        [TestCase(12, false, "FixRich")]
+        [TestCase(12, true, "FixPoor")]
+        [TestCase(3, false, "FixPoor")]
+        public async Task IfCondition_PicksTheBranchFromCurrentValues(int gold, bool hasMap, string expected)
+        {
+            string reached = null;
+            NewScenarioInDatabase("FixRich", new CallbackCommand(() => reached = "FixRich"));
+            NewScenarioInDatabase("FixPoor", new CallbackCommand(() => reached = "FixPoor"));
+            SoScenario root = NewScenarioInDatabase("FixIf", Set($"FixGold={gold}; FixHasMap={(hasMap ? "true" : "false")}"),
+                new CommandGoToBranch
+                {
+                    Condition = new ConditionGroup { Expression = "FixGold >= 10 && !FixHasMap" },
+                    ScenarioIdIfTrue = "FixRich",
+                    ScenarioIdIfFalse = "FixPoor",
+                });
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(root);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed), result.Message);
+            Assert.That(reached, Is.EqualTo(expected));
+            ScenarioTraceEvent trace = _runner.TraceHistory.Last(item => item.Kind == ScenarioTraceEventKind.ConditionEvaluated);
+            Assert.That(trace.ConditionEvaluation.Reads.Select(read => read.Key), Is.EqualTo(new[] { "FixGold", "FixHasMap" }.Take(gold >= 10 ? 2 : 1)));
+        }
+
+        [Test]
+        public async Task IfCondition_ThatCannotBeEvaluatedStopsTheRunBeforeEitherTarget()
+        {
+            bool targetRan = false;
+            NewScenarioInDatabase("FixTarget", new CallbackCommand(() => targetRan = true));
+            SoScenario root = NewScenarioInDatabase("FixIfError", Set("FixGold=5; FixZero=0"),
+                new CommandGoToBranch
+                {
+                    Condition = new ConditionGroup { Expression = "FixGold / FixZero > 1" },
+                    ScenarioIdIfTrue = "FixTarget",
+                    ScenarioIdIfFalse = "FixTarget",
+                });
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[ScenarioExpression\].*divides by zero"));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"\[ScenarioRunner\].*could not be evaluated"));
+
+            ScenarioRunResult result = await _runner.PlayScenarioAsync(root);
+
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(targetRan, Is.False);
+        }
+
+        [Test]
+        public async Task Random_SeedRepeatsRolls_AndRestoreContinuesTheSavedSequence()
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            SoScenario source = NewScenarioInDatabase("FixDice", Set("FixFirst = random(1, 1000)"),
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" },
+                Set("FixSecond = random(1, 1000)"));
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            var expected = new ScenarioRandom(5u);
+            int firstRoll = expected.NextInt(1, 1000);
+            int secondRoll = expected.NextInt(1, 1000);
+
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source, new ScenarioRunOptions { RandomSeed = 5u }).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            Assert.That(capture.State.Version, Is.EqualTo(6));
+            Assert.That(capture.State.RandomState, Is.EqualTo(_runner.RandomState));
+            Assert.That(_runner.Blackboard.GetInt("FixFirst"), Is.EqualTo(firstRoll));
+            await _runner.StopScenarioAsync();
+            await active;
+
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.Blackboard.GetInt("FixFirst"), Is.EqualTo(firstRoll), "Restore never rolls the saved @set again.");
+            Assert.That(_runner.Blackboard.GetInt("FixSecond"), Is.EqualTo(secondRoll));
+        }
+
+        private void AddNarrator()
+        {
+            _database.Characters = TestCharacterCasts.With(new CharacterRecord("NAR", "NAR"));
+            _created.Add(_database.Characters);
+            _runner.SetCommandPreparer(new EmptyCommandPreparer());
+        }
+
+        private SoScenario NewScenarioInDatabase(string id, params CommandBase[] commands)
+        {
+            SoScenario scenario = ScriptableObject.CreateInstance<SoScenario>();
+            _created.Add(scenario);
+            scenario.ScenarioId = id;
+            scenario.Commands.AddRange(commands);
+            _database.SoScenarios.Add(id, scenario);
+            return scenario;
+        }
+
+        private static void SetSerializedField(Object target, string field, object value)
+        {
+            using SerializedObject serialized = new SerializedObject(target);
+            SerializedProperty property = serialized.FindProperty(field);
+            Assert.That(property, Is.Not.Null, $"{target.GetType().Name} has no serialized field '{field}'");
+            property.boxedValue = value;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private SequencerState State(SoScenario scenario) => new SequencerState
+        {
+            DatabaseIdentity = _database.DatabaseIdentity,
+            SaveCompatibilityVersion = 1,
+            BlackboardSchemaHash = ScenarioContentHash.Calculate(string.Empty),
+            BlackboardJson = "[]",
+            CallStack = new List<ScenarioFrame>
+            {
+                new ScenarioFrame { ScenarioId = scenario.ScenarioId, ScenarioContentHash = _database.GetContentHash(scenario.ScenarioId) },
+            },
+        };
+
+        private static CommandSetVariable Set(string assignments)
+        {
+            Assert.That(ScenarioTextParser.TryParseAssignments(assignments, out List<VariableAssignment> parsed, out string error),
+                Is.True, error);
+            return new CommandSetVariable { Assignments = parsed };
+        }
+
+        private static CommandChoice Choice(string target) => new CommandChoice
+        {
+            Choices = new List<ChoiceEntry>
+            {
+                new ChoiceEntry { ChoiceId = "FixChoice", Label = "Fix option", TargetType = ScenarioTargetType.SoScenario, SoScenarioId = target },
+            },
+        };
+    }
+}

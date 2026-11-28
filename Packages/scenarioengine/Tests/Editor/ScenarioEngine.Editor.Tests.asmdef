@@ -1,0 +1,23 @@
+{
+    "name": "ScenarioEngine.Editor.Tests",
+    "rootNamespace": "ScenarioEngine.Editor.Tests",
+    "references": [
+        "ScenarioEngine.Editor",
+        "ScenarioEngine",
+        "UniTask",
+        "Unity.UI.TestFramework.Runtime",
+        "ScenarioEngine.Testing"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "testAssemblies": true
+}

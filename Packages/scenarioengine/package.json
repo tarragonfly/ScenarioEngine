@@ -1,0 +1,25 @@
+{
+  "name": "scenarioengine",
+  "version": "0.0.0",
+  "displayName": "Scenario Engine",
+  "description": "Plays dialogue and story scenarios written as .scn text files or ScriptableObject assets. Commands, choices, variables and expressions, a character stage, save and restore, validation, and editor windows for writing and previewing scenarios.",
+  "unity": "6000.6",
+  "author": {
+    "name": "Tarragon.Fly()",
+    "url": "https://github.com/tarragonfly"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.uielements": "1.0.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.2"
+  },
+  "samples": [
+    {
+      "displayName": "Basic Dialogue",
+      "description": "One scene with a UI Toolkit dialogue box, choices, a name field, a stage with one placeholder character, a .scn scenario, an asset scenario and an example command that uses a game service.",
+      "path": "Samples~/Basic Dialogue"
+    }
+  ]
+}

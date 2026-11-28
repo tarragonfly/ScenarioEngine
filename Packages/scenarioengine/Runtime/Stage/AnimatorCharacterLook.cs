@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+
+using UnityEngine;
+
+namespace ScenarioEngine
+{
+    public sealed class AnimatorCharacterLook : CharacterLook
+    {
+        [Serializable]
+        private sealed class AnimatorPose
+        {
+            [Tooltip("The pose name scenarios use, such as Happy in '@char ANA pose:Happy'.")]
+            public string Name;
+
+            [Tooltip("The Animator state this pose plays.")]
+            public string State;
+
+            [Min(0)]
+            public int Layer;
+
+            [Min(0f)]
+            [Tooltip("Seconds the Animator blends into this state during a normal transition.")]
+            public float BlendSeconds = 0.2f;
+        }
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        [SerializeField]
+        private Animator _animator;
+
+        [SerializeField]
+        private List<AnimatorPose> _poses = new List<AnimatorPose>();
+
+        private readonly List<string> _poseNames = new List<string>();
+        private MaterialPropertyBlock _propertyBlock;
+
+        public override string KindLabel => "3D model";
+
+        public override IReadOnlyList<string> PoseNames
+        {
+            get
+            {
+                _poseNames.Clear();
+                foreach (AnimatorPose pose in _poses)
+                {
+                    if (pose != null && !string.IsNullOrWhiteSpace(pose.Name)) _poseNames.Add(pose.Name);
+                }
+
+                return _poseNames;
+            }
+        }
+
+        public override bool ApplyPose(string pose, bool instant)
+        {
+            AnimatorPose found = _poses.Find(item => item != null && string.Equals(item.Name, pose, StringComparison.Ordinal));
+            if (found == null || _animator == null) return false;
+            if (instant || found.BlendSeconds <= 0f) _animator.Play(found.State, found.Layer, 0f);
+            else _animator.CrossFadeInFixedTime(found.State, found.BlendSeconds, found.Layer);
+            return true;
+        }
+
+        public override void SetOpacity(float opacity)
+        {
+            _propertyBlock ??= new MaterialPropertyBlock();
+            foreach (Renderer meshRenderer in GetComponentsInChildren<Renderer>(true))
+            {
+                meshRenderer.enabled = opacity > 0f;
+                Material material = meshRenderer.sharedMaterial;
+                if (material == null) continue;
+                int colorId = FindColorProperty(material);
+                if (colorId == 0) continue;
+                meshRenderer.GetPropertyBlock(_propertyBlock);
+                Color color = material.GetColor(colorId);
+                color.a *= opacity;
+                _propertyBlock.SetColor(colorId, color);
+                meshRenderer.SetPropertyBlock(_propertyBlock);
+            }
+        }
+
+        private static int FindColorProperty(Material material)
+        {
+            if (material.HasProperty(BaseColorId)) return BaseColorId;
+            return material.HasProperty(ColorId) ? ColorId : 0;
+        }
+
+        public override void CollectProblems(List<string> problems)
+        {
+            if (_animator == null)
+            {
+                problems.Add("Animator Character Look has no Animator.");
+                return;
+            }
+
+            if (_animator.runtimeAnimatorController == null) problems.Add("Animator Character Look's Animator has no controller.");
+            HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (AnimatorPose pose in _poses)
+            {
+                if (pose == null || string.IsNullOrWhiteSpace(pose.Name) || string.IsNullOrWhiteSpace(pose.State))
+                    problems.Add("An Animator pose needs a name and a state.");
+                else if (!names.Add(pose.Name)) problems.Add($"Animator pose '{pose.Name}' is listed more than once.");
+            }
+        }
+    }
+}

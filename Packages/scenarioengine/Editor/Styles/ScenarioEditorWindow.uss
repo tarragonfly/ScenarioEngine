@@ -1,0 +1,510 @@
+/* Scenario Editor window. Colours assume the dark editor skin; selectors use BEM-style names from ScenarioEditorWindow.cs. */
+
+.scenario-editor {
+    flex-direction: column;
+    padding: 6px;
+}
+
+.scenario-editor__row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.scenario-editor__grow {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.scenario-editor__hint {
+    font-size: 11px;
+    opacity: 0.7;
+    white-space: normal;
+    margin: 2px 2px 4px 2px;
+}
+
+.scenario-editor__section-header {
+    -unity-font-style: bold;
+    font-size: 12px;
+    margin: 12px 2px 4px 2px;
+}
+
+/* Top toolbar */
+
+.scenario-editor__search {
+    flex-grow: 1;
+    min-width: 160px;
+}
+
+.scenario-editor__status {
+    margin-left: 10px;
+    -unity-text-align: middle-left;
+    cursor: link;
+}
+
+.scenario-editor__status--errors {
+    color: rgb(255, 107, 107);
+}
+
+/* Panes */
+
+.scenario-editor__pane {
+    flex-direction: column;
+    min-height: 0;
+    padding: 4px 6px;
+    margin-right: 4px;
+    border-width: 1px;
+    border-color: rgb(56, 56, 56);
+}
+
+.scenario-editor__pane-header {
+    -unity-font-style: bold;
+    font-size: 13px;
+    margin-bottom: 4px;
+}
+
+/* Scenario header */
+
+.scenario-editor__scenario-header {
+    margin: 6px 0 4px 0;
+    white-space: normal;
+}
+
+.scenario-editor__scenario-name {
+    flex-grow: 1;
+    min-width: 160px;
+    margin-left: 0;
+}
+
+.scenario-editor__scenario-name > .unity-text-field__input,
+.scenario-editor__scenario-name .unity-base-text-field__input {
+    font-size: 16px;
+    -unity-font-style: bold;
+    padding: 2px 6px;
+}
+
+.scenario-editor__unsaved {
+    color: rgb(255, 199, 77);
+    -unity-font-style: bold;
+    margin: 0 6px;
+}
+
+.scenario-editor__kind {
+    font-size: 11px;
+    opacity: 0.7;
+    margin: 0 6px;
+    padding: 1px 6px;
+    border-width: 1px;
+    border-radius: 3px;
+    border-color: rgb(90, 90, 90);
+}
+
+/* Step list and step cards */
+
+.scenario-editor__save-button--unsaved {
+    background-color: rgb(46, 96, 148);
+    -unity-font-style: bold;
+}
+
+.scenario-editor__step-list {
+    flex-grow: 1;
+    min-height: 120px;
+    min-width: 0;
+}
+
+.scenario-editor__step {
+    margin: 0 2px 10px 2px;
+    padding: 2px 6px 4px 2px;
+    border-width: 1px;
+    border-left-width: 4px;
+    border-radius: 3px;
+    border-color: rgb(62, 62, 62);
+    border-left-color: rgb(110, 110, 110);
+    background-color: rgba(255, 255, 255, 0.02);
+}
+
+.scenario-editor__step--selected {
+    border-color: rgb(72, 140, 209);
+    background-color: rgba(72, 140, 209, 0.08);
+}
+
+.scenario-editor__step--dialogue { border-left-color: rgb(96, 170, 255); }
+.scenario-editor__step--choice { border-left-color: rgb(255, 184, 77); }
+.scenario-editor__step--flow { border-left-color: rgb(186, 128, 255); }
+.scenario-editor__step--audio { border-left-color: rgb(92, 204, 140); }
+.scenario-editor__step--ui { border-left-color: rgb(240, 120, 180); }
+.scenario-editor__step--actions { border-left-color: rgb(160, 160, 160); }
+
+/* Drag to reorder: the dragged card fades, the gap it would drop into lights up. */
+.scenario-editor__step--dragging {
+    opacity: 0.5;
+}
+
+.scenario-editor__step--drop-above {
+    border-top-width: 3px;
+    border-top-color: rgb(72, 140, 209);
+}
+
+.scenario-editor__step--drop-below {
+    border-bottom-width: 3px;
+    border-bottom-color: rgb(72, 140, 209);
+}
+
+/* Title row: grip, expand arrow with step number, in-card editor, actions. */
+.scenario-editor__step-header {
+    flex-direction: row;
+    align-items: flex-start;
+    min-width: 0;
+}
+
+.scenario-editor__step-header > .unity-foldout__toggle {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 1px 0 0 0;
+}
+
+.scenario-editor__step--inline .scenario-editor__step-header > .unity-foldout__toggle {
+    flex-grow: 0;
+    flex-shrink: 0;
+}
+
+.scenario-editor__step-header .unity-foldout__input {
+    min-width: 0;
+    flex-shrink: 1;
+}
+
+.scenario-editor__step .unity-foldout__text {
+    font-size: 13px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.scenario-editor__step-grip {
+    width: 14px;
+    flex-shrink: 0;
+    margin: 2px 2px 0 0;
+    -unity-text-align: upper-center;
+    -unity-font-style: bold;
+    opacity: 0.45;
+    cursor: move-arrow;
+}
+
+.scenario-editor__step-grip:hover {
+    opacity: 1;
+}
+
+.scenario-editor__step-inline {
+    flex-direction: row;
+    align-items: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.scenario-editor__step-actions {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.scenario-editor__step-action {
+    font-size: 11px;
+    margin: 0 0 0 2px;
+    padding: 0 6px;
+    height: 18px;
+    opacity: 0.8;
+}
+
+.scenario-editor__step-action:hover {
+    opacity: 1;
+}
+
+.scenario-editor__step-fields {
+    margin: 4px 0 4px 0;
+}
+
+.scenario-editor__step-fields .unity-base-field__label {
+    min-width: 110px;
+}
+
+/* Dialogue: speaker chip and the line, edited in place. */
+.scenario-editor__speaker-chip {
+    flex-shrink: 0;
+    max-width: 140px;
+    height: 20px;
+    margin: 0 4px 0 2px;
+    padding: 0 8px;
+    border-width: 0;
+    border-radius: 10px;
+    color: rgb(255, 255, 255);
+    -unity-font-style: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scenario-editor__speaker-chip--unknown {
+    -unity-font-style: bold-and-italic;
+    border-width: 1px;
+    border-color: rgb(255, 107, 107);
+}
+
+.scenario-editor__line-field {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+}
+
+.scenario-editor__line-field .unity-base-text-field__input {
+    font-size: 13px;
+    min-height: 20px;
+    padding: 2px 4px;
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.scenario-editor__line-field:hover .unity-base-text-field__input,
+.scenario-editor__line-field:focus .unity-base-text-field__input {
+    background-color: rgba(0, 0, 0, 0.2);
+    border-color: rgb(80, 80, 80);
+}
+
+/* Choice: one row per option, always visible. */
+.scenario-editor__choice-options {
+    margin: 2px 0 2px 34px;
+}
+
+.scenario-editor__choice-option {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 2px;
+}
+
+.scenario-editor__choice-label {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 80px;
+    margin: 0 4px 0 0;
+}
+
+.scenario-editor__choice-id {
+    width: 110px;
+    flex-shrink: 0;
+    margin: 0 4px 0 0;
+}
+
+.scenario-editor__choice-sets {
+    width: 160px;
+    flex-shrink: 1;
+    min-width: 80px;
+    margin: 0 4px 0 0;
+}
+
+.scenario-editor__choice-condition {
+    flex-shrink: 1;
+    max-width: 30%;
+    font-size: 11px;
+    opacity: 0.75;
+    margin-right: 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: link;
+}
+
+.scenario-editor__choice-target {
+    flex-shrink: 1;
+    max-width: 35%;
+    margin: 0 2px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scenario-editor__choice-target--missing {
+    color: rgb(255, 107, 107);
+}
+
+.scenario-editor__choice-remove {
+    width: 20px;
+    margin: 0;
+    padding: 0;
+    font-size: 10px;
+    opacity: 0.7;
+}
+
+.scenario-editor__choice-add {
+    align-self: flex-start;
+    font-size: 11px;
+    margin: 2px 0 0 0;
+}
+
+/* "+" insert handles sit in the gap between cards and light up on hover. */
+.scenario-editor__step-insert {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 10px;
+    align-items: center;
+    justify-content: center;
+}
+
+.scenario-editor__step-insert--below {
+    bottom: -11px;
+}
+
+.scenario-editor__step-insert--above {
+    top: -11px;
+}
+
+.scenario-editor__step-insert:hover {
+    background-color: rgba(72, 140, 209, 0.35);
+}
+
+.scenario-editor__step-insert-button {
+    width: 18px;
+    height: 14px;
+    margin: 0;
+    padding: 0;
+    font-size: 11px;
+    border-radius: 7px;
+    opacity: 0.25;
+}
+
+.scenario-editor__step-insert:hover > .scenario-editor__step-insert-button {
+    opacity: 1;
+}
+
+.scenario-editor__step-list .unity-scroll-view__content-container {
+    padding-top: 12px;
+}
+
+/* Right-hand tabs */
+
+.scenario-editor__side-tabs {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.scenario-editor__side-tabs .unity-tab-view__content-container,
+.scenario-editor__side-tabs .unity-tab__content-container {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.scenario-editor__tab-content {
+    flex-grow: 1;
+    min-height: 0;
+    margin-top: 4px;
+}
+
+.scenario-editor__tab-list {
+    flex-grow: 1;
+    min-height: 0;
+    margin-top: 4px;
+}
+
+.scenario-editor__list-row {
+    white-space: normal;
+    -unity-text-align: middle-left;
+    margin: 1px 0;
+    padding: 3px 6px;
+}
+
+.scenario-editor__link-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.scenario-editor__link-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin-right: 4px;
+}
+
+.scenario-editor__link-icon--outgoing { color: rgb(92, 204, 140); }
+.scenario-editor__link-icon--incoming { color: rgb(96, 170, 255); }
+.scenario-editor__link-icon--nested { color: rgb(186, 128, 255); }
+.scenario-editor__link-icon--choice { color: rgb(255, 184, 77); }
+
+.scenario-editor__link-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    flex-direction: row;
+    align-items: center;
+}
+
+.scenario-editor__link-name > Label {
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+.scenario-editor__problem,
+.scenario-editor__search-result {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.scenario-editor__search-result {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.scenario-editor__problem-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin: 1px 6px 0 0;
+}
+
+.scenario-editor__problem-message {
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.scenario-editor__search-where {
+    font-size: 11px;
+    opacity: 0.75;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.scenario-editor__search-excerpt {
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+/* Test Play tab */
+
+.scenario-editor__primary-button {
+    height: 28px;
+    font-size: 13px;
+    -unity-font-style: bold;
+    margin: 6px 0 2px 0;
+    background-color: rgb(46, 96, 148);
+}
+
+.scenario-editor__start-mode {
+    flex-direction: column;
+    margin-top: 6px;
+}
+
+.scenario-editor__variable-picker {
+    width: 45%;
+    margin-left: 0;
+}
+
+.scenario-editor__playback-log {
+    min-height: 160px;
+    flex-grow: 1;
+}
+
+.scenario-editor__side-tabs .unity-tab__header {
+    padding-left: 8px;
+    padding-right: 8px;
+}

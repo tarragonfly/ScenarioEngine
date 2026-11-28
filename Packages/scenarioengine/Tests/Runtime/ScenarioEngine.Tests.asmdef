@@ -1,0 +1,21 @@
+{
+    "name": "ScenarioEngine.Tests",
+    "rootNamespace": "ScenarioEngine.Tests",
+    "references": [
+        "ScenarioEngine",
+        "UniTask",
+        "ScenarioEngine.Testing"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "testAssemblies": true
+}
