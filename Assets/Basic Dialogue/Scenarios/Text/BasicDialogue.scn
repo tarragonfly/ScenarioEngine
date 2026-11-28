@@ -1,0 +1,8 @@
+@tint color:"{Tint}"
+@char GUIDE pose:Idle at:Center
+GUIDE: Hi, I'm a placeholder character on the stage. This line comes from BasicDialogue.scn.
+@input PlayerName default:"Alex"
+@char GUIDE pose:Happy at:Right
+GUIDE: Nice to meet you, {PlayerName}. Pick a background color.
+@choice label:"Orange" target:SampleEnding targettype:SoScenario set:"Tint='orange'"
+@choice label:"Teal" target:SampleEnding targettype:SoScenario set:"Tint='teal'"

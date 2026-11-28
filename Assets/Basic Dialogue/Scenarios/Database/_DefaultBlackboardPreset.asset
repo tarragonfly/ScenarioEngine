@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6d471cf92a2042e9bf9c2d87c6945f75, type: 3}
+  m_Name: _DefaultBlackboardPreset
+  m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.ScenarioBlackboardPreset
+  Entries:
+  - Key: PlayerName
+    Type: 3
+    BoolValue: 0
+    IntValue: 0
+    FloatValue: 0
+    StringValue: Alex
+    Category: 
+    Description: The name typed in the name field.
+  - Key: Tint
+    Type: 3
+    BoolValue: 0
+    IntValue: 0
+    FloatValue: 0
+    StringValue: navy
+    Category: 
+    Description: The background color the tint command sets.

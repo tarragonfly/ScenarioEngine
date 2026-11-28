@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="DialogueBox.uss" />
+    <ui:VisualElement name="screen" class="dialogue-screen">
+        <ui:VisualElement name="box" class="dialogue-box">
+            <ui:Label name="speaker" class="dialogue-box__speaker" />
+            <ui:Label name="line" class="dialogue-box__line" />
+            <ui:VisualElement name="choices" class="dialogue-box__choices" />
+            <ui:VisualElement name="name-entry" class="dialogue-box__name-entry">
+                <ui:TextField name="name-field" max-length="20" class="dialogue-box__name-field" />
+                <ui:Button name="confirm-name" text="OK" class="dialogue-box__button" />
+            </ui:VisualElement>
+            <ui:Button name="continue" text="Continue" class="dialogue-box__button dialogue-box__continue" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

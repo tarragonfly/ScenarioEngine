@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4edd83951b602c448bbd58b087db8b8, type: 3}
+  m_Name: Characters
+  m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.CharacterCast
+  _defaults:
+    _speakerStyle: 0
+    _speakerColor: {r: 1, g: 0, b: 0.2509804, a: 1}
+    _stageSlot: Center
+    _transitionSeconds: 0.3
+  _stageSlots:
+  - Left
+  - Center
+  - Right
+  _characters:
+  - _id: NAR
+    _displayName: Narrator
+    _overridesSpeakerStyle: 0
+    _speakerStyle: 0
+    _overridesSpeakerColor: 0
+    _speakerColor: {r: 0, g: 0, b: 0, a: 0}
+    _avatar: {fileID: 0}
+    _lookPrefab: {fileID: 0}
+  - _id: GUIDE
+    _displayName: Guide
+    _overridesSpeakerStyle: 1
+    _speakerStyle: 1
+    _overridesSpeakerColor: 1
+    _speakerColor: {r: 1, g: 0.75, b: 0.3, a: 1}
+    _avatar: {fileID: 0}
+    _lookPrefab: {fileID: 254679599253274873, guid: b6d29d530fe8cae45954de764aaf36d8, type: 3}

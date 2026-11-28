@@ -1,0 +1,17 @@
+{
+    "name": "ScenarioEngine.Samples.BasicDialogue",
+    "rootNamespace": "ScenarioEngine.Samples.BasicDialogue",
+    "references": [
+        "ScenarioEngine",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

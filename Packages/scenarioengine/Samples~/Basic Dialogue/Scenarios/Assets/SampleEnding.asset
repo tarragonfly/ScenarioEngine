@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed5bb4d7f63145a6827d589ff41d475b, type: 3}
+  m_Name: SampleEnding
+  m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.SoScenario
+  ScenarioId: SampleEnding
+  Commands:
+  - rid: 5897323609929809924
+  - rid: 5897323609929809925
+  - rid: 5897323609929809926
+  - rid: 5897323609929809927
+  references:
+    version: 2
+    RefIds:
+    - rid: 5897323609929809924
+      type: {class: CommandTintBackground, ns: ScenarioEngine.Samples.BasicDialogue, asm: ScenarioEngine.Samples.BasicDialogue}
+      data:
+        Color: '{Tint}'
+    - rid: 5897323609929809925
+      type: {class: CommandTextDialogue, ns: ScenarioEngine, asm: ScenarioEngine}
+      data:
+        SpeakerId: GUIDE
+        DialogueLine: SampleEnding is an asset scenario, and its first command asked the same game service for {Tint}. Bye, {PlayerName}!
+        StableLineId: 
+    - rid: 5897323609929809926
+      type: {class: CommandHideCharacter, ns: ScenarioEngine, asm: ScenarioEngine}
+      data:
+        CharacterId: GUIDE
+        Seconds: -1
+        Wait: 0
+    - rid: 5897323609929809927
+      type: {class: CommandTextDialogue, ns: ScenarioEngine, asm: ScenarioEngine}
+      data:
+        SpeakerId: NAR
+        DialogueLine: That's the whole sample. Enter Play Mode again to start over.
+        StableLineId: 

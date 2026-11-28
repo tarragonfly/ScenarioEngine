@@ -1,0 +1,58 @@
+.dialogue-screen {
+    flex-grow: 1;
+    justify-content: flex-end;
+    padding: 24px;
+}
+
+.dialogue-box {
+    background-color: rgba(16, 18, 24, 0.92);
+    border-radius: 8px;
+    padding: 16px 20px;
+    min-height: 140px;
+}
+
+.dialogue-box__speaker {
+    -unity-font-style: bold;
+    font-size: 22px;
+    color: rgb(255, 255, 255);
+    margin-bottom: 6px;
+}
+
+.dialogue-box__line {
+    font-size: 20px;
+    color: rgb(235, 235, 235);
+    white-space: normal;
+}
+
+.dialogue-box__choices {
+    flex-direction: column;
+    margin-top: 12px;
+}
+
+.dialogue-box__choice {
+    font-size: 18px;
+    margin: 4px 0;
+    padding: 6px 12px;
+    -unity-text-align: middle-left;
+}
+
+.dialogue-box__name-entry {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.dialogue-box__name-field {
+    flex-grow: 1;
+    font-size: 18px;
+}
+
+.dialogue-box__button {
+    font-size: 18px;
+    padding: 6px 16px;
+}
+
+.dialogue-box__continue {
+    align-self: flex-end;
+    margin-top: 12px;
+}

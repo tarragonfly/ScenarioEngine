@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed5bb4d7f63145a6827d589ff41d475b, type: 3}
+  m_Name: SampleStart
+  m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.SoScenario
+  ScenarioId: SampleStart
+  Commands:
+  - rid: 5897323609929809922
+  - rid: 5897323609929809923
+  references:
+    version: 2
+    RefIds:
+    - rid: 5897323609929809922
+      type: {class: CommandTextDialogue, ns: ScenarioEngine, asm: ScenarioEngine}
+      data:
+        SpeakerId: NAR
+        DialogueLine: This line comes from SampleStart, an asset scenario. The next command goes to the text scenario.
+        StableLineId: 
+    - rid: 5897323609929809923
+      type: {class: CommandGoToTextScenario, ns: ScenarioEngine, asm: ScenarioEngine}
+      data:
+        TargetTextScenarioId: BasicDialogue
