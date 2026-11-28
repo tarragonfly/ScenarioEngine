@@ -161,10 +161,6 @@ namespace ScenarioEngine
             return parsed;
         }
 
-        /// <summary>
-        /// Parses one "@keyword ..." line. @choice lines accumulate into the pending choice block;
-        /// any other keyword flushes that block first and appends its own command.
-        /// </summary>
         private static void ParseCommandLine(string raw, string trimmed, int lineNum, List<CommandBase> commands,
             List<string> errors, ref CommandChoice pendingChoice, ref int pendingChoiceLine)
         {
@@ -185,7 +181,13 @@ namespace ScenarioEngine
                 return;
             }
 
-            ChoiceEntry entry = ParseChoiceEntry(argsRaw, lineNum, errors);
+            ChoiceEntry entry = ParseChoiceEntry(argsRaw, lineNum, errors, out bool? nestsTarget);
+            if (entry != null && nestsTarget.HasValue && pendingChoice != null)
+            {
+                errors.Add(Error(lineNum, "@choice: nest: goes on the first @choice line of the group and applies to all its options."));
+                entry = null;
+            }
+
             if (entry == null)
             {
                 FlushChoice(ref pendingChoice, pendingChoiceLine, commands);
@@ -193,7 +195,7 @@ namespace ScenarioEngine
                 return;
             }
 
-            pendingChoice ??= new CommandChoice();
+            pendingChoice ??= new CommandChoice { NestsTarget = nestsTarget ?? false };
             if (pendingChoiceLine == 0) pendingChoiceLine = lineNum;
             pendingChoice.Choices.Add(entry);
         }
@@ -398,15 +400,9 @@ namespace ScenarioEngine
                 $"Unknown command '@{keyword}'. If this is a project-specific command, register it via ScenarioTextParser.RegisterKeyword(\"{keyword}\", ...).");
         }
 
-        /// <summary>
-        /// Parses one @choice line's arguments into a ChoiceEntry.
-        /// Syntax:  @choice [ChoiceId] "Label text" TargetScenarioId
-        ///      or  @choice id:ChoiceId label:"Label text" target:TargetScenarioId
-        /// The optional choice ID (e.g. BuyMap) names the option for game code and saves. It is never
-        /// a localization ID: trailing |#ID| markers on the label and reason text are their line IDs.
-        /// </summary>
-        private static ChoiceEntry ParseChoiceEntry(string argsRaw, int lineNum, List<string> errors)
+        private static ChoiceEntry ParseChoiceEntry(string argsRaw, int lineNum, List<string> errors, out bool? nestsTarget)
         {
+            nestsTarget = null;
             if (!HasBalancedQuotes(argsRaw)) return Fail<ChoiceEntry>(errors, lineNum, "Unterminated quoted argument.");
             int argumentErrorCount = errors.Count;
             ParseArguments(argsRaw, "choice", lineNum, errors, out Dictionary<string, string> named,
@@ -424,6 +420,13 @@ namespace ScenarioEngine
             if (!TryParseChoiceUnavailableBehavior(named, entry, lineNum, errors)) return null;
             if (!TryParseChoiceUnavailableReason(named, entry, lineNum, errors)) return null;
             if (!TryParseChoiceAssignments(named, entry, lineNum, errors)) return null;
+            if (named.TryGetValue("nest", out string nestRaw))
+            {
+                if (!VariableTypes.TryParseBool(nestRaw, out bool nests))
+                    return Fail<ChoiceEntry>(errors, lineNum, $"@choice nest value '{nestRaw}' is not a valid boolean.");
+                nestsTarget = nests;
+            }
+
             return entry;
         }
 

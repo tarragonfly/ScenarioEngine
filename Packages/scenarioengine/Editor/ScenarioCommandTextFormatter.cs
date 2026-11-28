@@ -144,6 +144,7 @@ namespace ScenarioEngine.Editor
                 if (entry == null) continue;
                 string line = FormatChoiceOptionLine(entry);
                 if (line == null) return null;
+                if (lines.Count == 0 && choice.NestsTarget) line += $" {Argument(typeof(CommandChoice), "nest")}:true";
                 lines.Add(line);
             }
 

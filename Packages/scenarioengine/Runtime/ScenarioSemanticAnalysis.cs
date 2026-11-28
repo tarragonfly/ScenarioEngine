@@ -187,6 +187,7 @@ namespace ScenarioEngine
         private static void AddChoices(ScenarioTextAnalysis analysis, CommandChoice choice, ScenarioSourceRange range)
         {
             if (choice.Choices == null) return;
+            string edgeKind = choice.NestsTarget ? "nest" : "goto";
             for (int choiceIndex = 0; choiceIndex < choice.Choices.Count; choiceIndex++)
             {
                 ChoiceEntry entry = choice.Choices[choiceIndex];
@@ -196,7 +197,7 @@ namespace ScenarioEngine
                 AddConditionReads(analysis, entry.AvailabilityCondition, range);
                 AddAssignments(analysis, entry.Assignments, range);
                 string kind = entry.TargetType == ScenarioTargetType.SoScenario ? "so" : "text";
-                AddReference(analysis, entry.ResolvedTargetId, kind, "goto", entry.Label, range);
+                AddReference(analysis, entry.ResolvedTargetId, kind, edgeKind, entry.Label, range);
             }
         }
 

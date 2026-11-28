@@ -194,6 +194,21 @@ namespace ScenarioEngine.Editor.Tests
         }
 
         [Test]
+        public void Formatter_NestedChoice_WritesNestOnceAndReadsBack()
+        {
+            CommandChoice choice = new CommandChoice { NestsTarget = true };
+            choice.Choices.Add(new ChoiceEntry { Label = "Left", TargetType = ScenarioTargetType.TextScenario, TextScenarioId = "LeftRoom" });
+            choice.Choices.Add(new ChoiceEntry { Label = "Right", TargetType = ScenarioTargetType.TextScenario, TextScenarioId = "RightRoom" });
+
+            Assert.That(ScenarioCommandTextFormatter.TryFormat(choice, out string source), Is.True);
+
+            string[] lines = source.Split('\n');
+            Assert.That(lines[0], Does.EndWith(" nest:true"));
+            Assert.That(lines[1], Does.Not.Contain("nest:"));
+            AssertRoundTrip(choice, parsed => Assert.That(((CommandChoice)parsed).NestsTarget, Is.True));
+        }
+
+        [Test]
         public void Formatter_ExpressionsAndIfConditions_KeepTheirTextExactly()
         {
             Assert.That(ScenarioTextParser.TryParseAssignments("Gold = Gold - Price * 2; Title = \"Sir \" + Name; Roll = random(1, 6)",

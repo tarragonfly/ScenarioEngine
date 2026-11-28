@@ -49,6 +49,23 @@ namespace ScenarioEngine.Editor.Tests
                 "Cycle reports must stay bounded by the graph size, not by the number of cycle paths.");
         }
 
+        [TestCase(true, "nest")]
+        [TestCase(false, "goto")]
+        public void ValidateCommands_ChoiceTargets_AreNestEdgesOnlyWhenTheChoiceNests(bool nestsTarget, string expectedEdgeKind)
+        {
+            CommandChoice choice = new CommandChoice { NestsTarget = nestsTarget, Choices = new List<ChoiceEntry>
+            {
+                new ChoiceEntry { Label = "Left", TargetType = ScenarioTargetType.TextScenario, TextScenarioId = "LeftRoom" },
+            } };
+            ScenarioValidationResult result = new ScenarioValidationResult();
+            ScenarioValidationPass pass = new ScenarioValidationPass("test", "test.scn", result,
+                result.References, new Dictionary<string, VariableType>(), new ScenarioCastFacts());
+
+            ScenarioProjectValidator.ValidateCommands(pass, new CommandBase[] { choice }, null);
+
+            Assert.That(result.References.ConvertAll(reference => reference.EdgeKind), Is.EqualTo(new[] { expectedEdgeKind }));
+        }
+
         [Test]
         public void ContainsTarget_OnlyMatchesTheExactCaseTheRuntimeLooksUp()
         {

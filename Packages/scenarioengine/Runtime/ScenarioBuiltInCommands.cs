@@ -23,7 +23,6 @@ namespace ScenarioEngine
                 Argument("scenario", 0, true, null, ScenarioTextValueType.String, true)),
             Command(typeof(CommandNestTextScenario), "nest",
                 Argument("scenario", 0, true, null, ScenarioTextValueType.String, true)),
-            // The whole line after @set is one assignment list (see TryParseAssignments), so it has no named arguments.
             new ScenarioTextCommandDescriptor(typeof(CommandSetVariable), "set",
                 Array.Empty<ScenarioTextArgumentDescriptor>(), allowExtraPositionalArguments: true),
             Command(typeof(CommandGoToTextBranch), "branch", BranchArguments()),
@@ -47,7 +46,8 @@ namespace ScenarioEngine
                 Argument("unavailable", -1, false, "Disabled", ScenarioTextValueType.Enum, false,
                     new[] {"Hidden", "Disabled"}),
                 Argument("reason", -1, false, string.Empty, ScenarioTextValueType.String, true),
-                Argument("set", -1, false, string.Empty, ScenarioTextValueType.Assignments, true)),
+                Argument("set", -1, false, string.Empty, ScenarioTextValueType.Assignments, true),
+                Argument("nest", -1, false, "false", ScenarioTextValueType.Bool, false)),
         };
         }
 

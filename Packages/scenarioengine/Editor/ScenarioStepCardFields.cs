@@ -43,6 +43,7 @@ namespace ScenarioEngine.Editor
             public Button SpeakerChip;
             public TextField LineField;
             public Button AddOptionButton;
+            public Toggle NestsTargetToggle;
             public readonly List<ChoiceOptionRow> OptionRows = new List<ChoiceOptionRow>();
         }
 
@@ -149,9 +150,11 @@ namespace ScenarioEngine.Editor
                 BuildChoiceOptionRows(card, controls, commandIndex, options.Count);
 
             for (int optionIndex = 0; optionIndex < options.Count; optionIndex++)
-                RefreshChoiceOptionRow(controls.OptionRows[optionIndex], options[optionIndex], editable, options.Count);
+                RefreshChoiceOptionRow(controls.OptionRows[optionIndex], options[optionIndex], editable, options.Count, choice.NestsTarget);
 
             controls.AddOptionButton.SetEnabled(editable);
+            controls.NestsTargetToggle.SetValueWithoutNotify(choice.NestsTarget);
+            controls.NestsTargetToggle.SetEnabled(editable);
         }
 
         private void BuildChoiceOptionRows(Foldout card, StepCardControls controls, int commandIndex, int optionCount)
@@ -172,9 +175,23 @@ namespace ScenarioEngine.Editor
             addOption.AddToClassList("scenario-editor__choice-add");
             controls.ChoiceOptions.Add(addOption);
             controls.AddOptionButton = addOption;
+
+            Toggle nestsTarget = new Toggle("Come back after the option")
+            {
+                tooltip = "On: the picked option's scenario plays, then this scenario continues after the choice, like @nest. Off: it jumps there, like @goto.",
+            };
+            nestsTarget.AddToClassList("scenario-editor__choice-nest");
+            nestsTarget.RegisterValueChangedCallback(evt => _owner.EditStep(commandIndex, "Toggle Come Back After The Option", command =>
+            {
+                if (command is not CommandChoice edited || edited.NestsTarget == evt.newValue) return false;
+                edited.NestsTarget = evt.newValue;
+                return true;
+            }));
+            controls.ChoiceOptions.Add(nestsTarget);
+            controls.NestsTargetToggle = nestsTarget;
         }
 
-        private void RefreshChoiceOptionRow(ChoiceOptionRow row, ChoiceEntry option, bool editable, int optionCount)
+        private void RefreshChoiceOptionRow(ChoiceOptionRow row, ChoiceEntry option, bool editable, int optionCount, bool nestsTarget)
         {
             if (!IsBeingEdited(row.LabelField)) row.LabelField.SetValueWithoutNotify(option?.Label ?? string.Empty);
             if (!IsBeingEdited(row.ChoiceIdField)) row.ChoiceIdField.SetValueWithoutNotify(option?.ChoiceId ?? string.Empty);
@@ -183,7 +200,7 @@ namespace ScenarioEngine.Editor
             string targetId = option?.ResolvedTargetId;
             bool targetExists = !string.IsNullOrEmpty(targetId) && _owner.Index != null && _owner.Index.TryGetEntry(targetId, out _);
             if (string.IsNullOrEmpty(targetId)) row.TargetButton.text = "Pick where it leads";
-            else if (targetExists) row.TargetButton.text = "Goes to " + targetId;
+            else if (targetExists) row.TargetButton.text = (nestsTarget ? "Plays " : "Goes to ") + targetId;
             else row.TargetButton.text = targetId + " (missing)";
             row.TargetButton.EnableInClassList("scenario-editor__choice-target--missing", !targetExists);
             row.LabelField.SetEnabled(editable);

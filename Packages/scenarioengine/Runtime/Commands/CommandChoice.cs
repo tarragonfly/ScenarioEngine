@@ -135,6 +135,9 @@ public class CommandChoice : CommandBase
 #endif
     public List<ChoiceEntry> Choices = new();
 
+    [Tooltip("On: the picked option's scenario plays, then this scenario continues after the choice, like @nest. Off: it jumps to that scenario, like @goto.")]
+    public bool NestsTarget;
+
 #if UNITY_EDITOR
     private bool HasDuplicateChoiceIds()
     {
@@ -197,6 +200,13 @@ public class CommandChoice : CommandBase
             return;
         }
 
+        if (NestsTarget)
+        {
+            scenarioRunner.NotifyChoiceMade(this, chosen, resolved.SourceIndex);
+            await PlayTargetNestedAsync(scenarioRunner, targetId, ct);
+            return;
+        }
+
         scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Completed);
         try
         {
@@ -207,6 +217,18 @@ public class CommandChoice : CommandBase
         {
             scenarioRunner.ClearCheckpoint(this);
         }
+    }
+
+    internal UniTask PlayTargetNestedAsync(ScenarioRunner scenarioRunner, string targetId, CancellationToken ct)
+    {
+        IScenario target = scenarioRunner.Database != null ? scenarioRunner.Database.GetScenario(targetId, this) : null;
+        if (target == null)
+        {
+            if (!HasError) Fail($"target scenario '{targetId}' was not found.");
+            return UniTask.CompletedTask;
+        }
+
+        return scenarioRunner.ExecuteNestedScenarioAsync(target, ct);
     }
 
     private async UniTask<int> SelectChoiceAsync(ScenarioRunner scenarioRunner, List<ResolvedChoice> visibleChoices,
@@ -233,12 +255,20 @@ public class CommandChoice : CommandBase
         return Mathf.Clamp(selectedIndex, 0, visibleChoices.Count - 1);
     }
 
-        public override UniTask ExecuteStateRestoreAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
+    public override UniTask ExecuteStateRestoreAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
+    {
+        bool hasDecision = scenarioRunner.TryGetRestoredDecision(this, out ScenarioDecision decision);
+        if (NestsTarget)
         {
-            if (!scenarioRunner.TryGetRestoredDecision(this, out ScenarioDecision decision)) return UniTask.CompletedTask;
-            if (!scenarioRunner.RequestGoToScenario(decision.TargetScenarioId, this)) Fail($"restored target scenario '{decision.TargetScenarioId}' was not found.");
+            if (hasDecision) return PlayTargetNestedAsync(scenarioRunner, decision.TargetScenarioId, ct);
+            Fail("the save has no matching decision for this nested choice.");
             return UniTask.CompletedTask;
         }
+
+        if (!hasDecision) return UniTask.CompletedTask;
+        if (!scenarioRunner.RequestGoToScenario(decision.TargetScenarioId, this)) Fail($"restored target scenario '{decision.TargetScenarioId}' was not found.");
+        return UniTask.CompletedTask;
+    }
 
     public override string ToString() => $"Choice ({Choices?.Count ?? 0} options)";
 

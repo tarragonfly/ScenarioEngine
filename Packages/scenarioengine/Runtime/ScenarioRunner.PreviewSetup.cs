@@ -37,7 +37,7 @@ namespace ScenarioEngine
                         "Setup log: " + log.Message);
                     break;
                 case ScenarioPreviewSetupBehavior.RequireDecision when command is CommandChoice choice:
-                    ExecutePreviewSetupChoice(scenario, commandIndex, choice);
+                    await ExecutePreviewSetupChoiceAsync(scenario, commandIndex, choice, ct);
                     break;
                 default:
                     BlockPreviewSetup(scenario.ScenarioId, commandIndex, "The declared setup rule is not supported for this command type.");
@@ -45,7 +45,8 @@ namespace ScenarioEngine
             }
         }
 
-        private void ExecutePreviewSetupChoice(IScenario scenario, int commandIndex, CommandChoice choice)
+        private async UniTask ExecutePreviewSetupChoiceAsync(IScenario scenario, int commandIndex, CommandChoice choice,
+            CancellationToken ct)
         {
             string rootRevision = _runOptions.SourceRevisionHash ?? GetPreviewRevision(_previewRootScenario);
             ScenarioPreviewDecision location = CaptureSetupChoiceLocation(scenario, commandIndex, rootRevision);
@@ -89,6 +90,18 @@ namespace ScenarioEngine
             _usedPreviewDecisions.Add(decision);
             RecordTrace(ScenarioTraceEventKind.ChoiceSelected, scenario.ScenarioId, commandIndex,
                 $"Setup decision {DescribeChoice(selected.ChoiceId, selected.SourceIndex)} -> '{selected.TargetId}', visit {location.InvocationOrdinal}.");
+            if (choice.NestsTarget)
+            {
+                if (Database == null || Database.GetScenario(selected.TargetId, choice) is not { } target)
+                {
+                    BlockPreviewSetup(scenario.ScenarioId, commandIndex, "The setup choice target is unavailable.");
+                    return;
+                }
+
+                await ExecuteNestedScenarioAsync(target, ct);
+                return;
+            }
+
             if (!RequestGoToScenario(selected.TargetId, choice))
                 BlockPreviewSetup(scenario.ScenarioId, commandIndex, "The setup choice target is unavailable.");
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 using NUnit.Framework;
@@ -68,6 +69,29 @@ namespace ScenarioEngine.Tests
             Assert.That(option.ChoiceId, Is.EqualTo(expectedChoiceId));
             Assert.That(option.Label, Is.EqualTo("Buy a map"));
             Assert.That(option.TextScenarioId, Is.EqualTo("MarketBuy"));
+        }
+
+        [TestCase("@choice \"Left\" LeftRoom nest:true\n@choice \"Right\" RightRoom", true)]
+        [TestCase("@choice \"Left\" LeftRoom nest:false\n@choice \"Right\" RightRoom", false)]
+        [TestCase("@choice \"Left\" LeftRoom\n@choice \"Right\" RightRoom", false)]
+        public void TryParse_NestOnTheFirstChoiceLine_AppliesToTheWholeChoice(string source, bool expected)
+        {
+            bool parsed = ScenarioTextParser.TryParse(source, "test", out List<CommandBase> commands, out List<string> errors);
+
+            Assert.That(parsed, Is.True, string.Join("\n", errors));
+            CommandChoice choice = (CommandChoice)commands[0];
+            Assert.That(choice.Choices, Has.Count.EqualTo(2));
+            Assert.That(choice.NestsTarget, Is.EqualTo(expected));
+        }
+
+        [TestCase("@choice \"Left\" LeftRoom\n@choice \"Right\" RightRoom nest:true", "first @choice line")]
+        [TestCase("@choice \"Left\" LeftRoom nest:sometimes", "not a valid boolean")]
+        public void ParseDocument_MisplacedOrInvalidNest_ReportsError(string source, string expectedError)
+        {
+            ScenarioTextDocument document = ScenarioTextParser.ParseDocument(source, "test");
+
+            Assert.That(document.Commands.OfType<CommandChoice>().Any(choice => choice.NestsTarget), Is.False);
+            Assert.That(document.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(expectedError));
         }
 
         [Test]

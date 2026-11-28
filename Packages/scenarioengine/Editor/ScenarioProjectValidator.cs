@@ -702,11 +702,12 @@ namespace ScenarioEngine.Editor
                 return;
             }
 
+            string edgeKind = choice.NestsTarget ? "nest" : "goto";
             for (int choiceIndex = 0; choiceIndex < choice.Choices.Count; choiceIndex++)
-                ValidateChoice(pass, choice.Choices[choiceIndex], choiceIndex);
+                ValidateChoice(pass, choice.Choices[choiceIndex], choiceIndex, edgeKind);
         }
 
-        private static void ValidateChoice(ScenarioValidationPass pass, ChoiceEntry entry, int choiceIndex)
+        private static void ValidateChoice(ScenarioValidationPass pass, ChoiceEntry entry, int choiceIndex, string edgeKind)
         {
             if (entry == null || string.IsNullOrWhiteSpace(entry.Label))
             {
@@ -727,7 +728,7 @@ namespace ScenarioEngine.Editor
             if (entry.Assignments != null && entry.Assignments.Count > 0)
                 ValidateAssignments(pass, entry.Assignments);
             AddReference(pass, entry.ResolvedTargetId,
-                entry.TargetType == ScenarioTargetType.SoScenario ? "so" : "text", "goto",
+                entry.TargetType == ScenarioTargetType.SoScenario ? "so" : "text", edgeKind,
                 entry.Label);
         }
 
