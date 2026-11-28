@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.1.0 - 2026-11-28
+
+- First release as a standalone package: runtime `ScenarioEngine`, editor `ScenarioEngine.Editor`, test helpers `ScenarioEngine.Testing`.
+- 18 commands: dialogue, choices, text input, variables, branches, go to and nest for text and asset scenarios, character stage show and hide, delay, scene object toggle and log.
+- Inspector attributes with UI Toolkit drawers for command fields: dropdown, show and hide conditions, rows, foldouts, labels, read-only fields, info boxes and error messages.
+- `ScenarioStarter` plays an entry scenario once the dialogue handler is set.
+- Play Mode and build validation run only in a project with Scenario Engine settings or a scenario database.
+- Basic Dialogue sample.
