@@ -70,7 +70,7 @@ A `.scn` file imports as a `TextAsset`. Its file name without the extension is t
 | `NAR: The door is locked.` | Dialogue line. The speaker ID before the colon is a character in the characters asset. |
 | `// comment` or `# comment` | Comment |
 | `@set Gold+=10; HasKey=true; Route='market'` | Variable writes (`=` `?=` `+=` `-=` `++` `--`) |
-| `@choice label:"Open it" target:Inside if:"HasKey" set:"Opened=true"` | Consecutive `@choice` lines form one choice |
+| `@choice label:"Open it" target:Inside if:"HasKey" set:"Opened=true"` | Consecutive `@choice` lines form one choice. The picked option jumps to its target. With `nest:true` on the first line, the target plays and the scenario continues after the choice |
 | `@branch if:"Gold >= 10" true:Rich false:Poor` | Jump to one of two scenarios |
 | `@nestbranch if:"HasKey" true:Inside false:Outside` | Play one of two scenarios and come back |
 | `@goto Market` / `@nest Market` | Jump to a scenario / play it and come back |
