@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 - 2026-11-28
+
+- The package's test assemblies compile only when `scenarioengine` is listed in `testables`. In 0.1.0 they compiled in every project and failed without the test helpers.
+
 ## 0.1.0 - 2026-11-28
 
 - First release as a standalone package: runtime `ScenarioEngine`, editor `ScenarioEngine.Editor`, test helpers `ScenarioEngine.Testing`.
