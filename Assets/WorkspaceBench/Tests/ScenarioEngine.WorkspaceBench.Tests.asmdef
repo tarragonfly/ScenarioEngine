@@ -1,0 +1,21 @@
+{
+    "name": "ScenarioEngine.WorkspaceBench.Tests",
+    "rootNamespace": "ScenarioEngine.Editor.Tests",
+    "references": [
+        "ScenarioEngine",
+        "ScenarioEngine.Editor",
+        "ScenarioEngine.WorkspaceBench"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "testAssemblies": true
+}
