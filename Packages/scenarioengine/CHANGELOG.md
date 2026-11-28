@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 - 2026-11-28
+
+- `CommandChoice.NestsTarget`, written `nest:true` on the first `@choice` line of a group: the picked option's scenario plays, then the scenario continues after the choice. Save restore, Test From Selected Step, validation and the Scenario Editor choice card support it. Validation treats its targets as nest edges for the cycle and nesting depth rules.
+- Save restore keeps a scenario's frame on the call stack while it replays the steps before its saved step. Nested scenarios replayed there count toward the nesting depth limit and cycle detection, as in normal play.
+
 ## 0.1.3 - 2026-11-28
 
 - The runtime cache test for text IDs swaps the scenario entry with `Remove` and `Add` and needs no warning suppression.
