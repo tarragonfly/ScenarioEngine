@@ -19,6 +19,19 @@ namespace ScenarioEngine
 
         private ScenarioDatabase Database { get; }
 
+        public bool TryValidateRenameLog(SequencerState state, out string error)
+        {
+            if (!TryValidateSaveCompatibility(state, out error)) return false;
+            if (state.RenamesSeenAtSave < 0) return Fail(out error, "Save state has an invalid scenario rename count.");
+            if (state.RenamesSeenAtSave > Database.RenamedScenarios.Count)
+                return Fail(out error, $"Save state has seen {state.RenamesSeenAtSave} scenario renames, but this scenario database has only {Database.RenamedScenarios.Count}. It was made with a newer database.");
+            if (!string.Equals(state.RenameLogDigest, Database.DigestOfRenames(state.RenamesSeenAtSave), StringComparison.Ordinal))
+                return Fail(out error, "Save state was made with a scenario database whose rename history differs from this one.");
+
+            error = null;
+            return true;
+        }
+
         public bool TryValidate(SequencerState state, out string error)
         {
             if (!TryValidateSaveCompatibility(state, out error)) return false;
@@ -42,6 +55,8 @@ namespace ScenarioEngine
             if (state.CallStack.Count > ScenarioRunner.MaxNestingDepth)
                 return Fail(out error, $"Save state exceeds the maximum nesting depth of {ScenarioRunner.MaxNestingDepth}.");
 
+            if (!Database.HasIdentity)
+                return Fail(out error, "The scenario database has no identity yet. Run Validate All Scenarios to give it one.");
             if (!string.Equals(state.DatabaseIdentity, Database.DatabaseIdentity, StringComparison.Ordinal))
                 return Fail(out error, "Save state belongs to a different scenario database.");
 
@@ -72,10 +87,14 @@ namespace ScenarioEngine
             if (frame == null || string.IsNullOrWhiteSpace(frame.ScenarioId))
                 return Fail(out error, $"Save state frame {frameIndex} has no scenario ID.");
 
-            if (!visitedIds.Add(frame.ScenarioId))
+            if (!frame.SavedScenarioReplaced && !visitedIds.Add(frame.ScenarioId))
                 return Fail(out error, $"Save state contains a nested scenario cycle at '{frame.ScenarioId}'.");
 
             if (frame.InvocationOrdinal < 0) return Fail(out error, $"Save state frame {frameIndex} has an invalid invocation ordinal.");
+            bool hasPositionData = !string.IsNullOrEmpty(frame.CommandFingerprint) &&
+                                   frame.FingerprintsBefore != null && frame.FingerprintsBefore.Count <= ScenarioCommandFingerprints.NeighborCount &&
+                                   frame.FingerprintsAfter != null && frame.FingerprintsAfter.Count <= ScenarioCommandFingerprints.NeighborCount;
+            if (!hasPositionData) return Fail(out error, $"Save state frame {frameIndex} has no saved command position.");
             if (frame.CommandIndex < 0)
                 return Fail(out error, $"Save state command index {frame.CommandIndex} is invalid for scenario '{frame.ScenarioId}'.");
 
@@ -129,6 +148,7 @@ namespace ScenarioEngine
 
             foreach (ScenarioFrame frame in state.CallStack)
             {
+                if (frame.SavedScenarioReplaced) continue;
                 if (!counts.TryGetValue(frame.ScenarioId, out int count) || frame.InvocationOrdinal >= count)
                     return Fail(out error, $"Save state invocation counts don't cover scenario '{frame.ScenarioId}'.");
             }

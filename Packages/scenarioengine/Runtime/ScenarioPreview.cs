@@ -32,11 +32,14 @@ namespace ScenarioEngine
     public enum ScenarioFrameMoveReason
     {
         CommandFoundAtAnotherIndex,
+        CommandChanged,
         ResumedAfterEarlierCommand,
         ResumedAtScenarioStart,
         ResumedAfterNestCommand,
         PickedOptionRemoved,
+        PickedChoiceAskedAgain,
         ScenarioRemoved,
+        LeftOutAboveRemovedScenario,
         NoLongerANestTarget,
         ParentFrameMoved,
     }

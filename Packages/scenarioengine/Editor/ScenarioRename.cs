@@ -31,6 +31,8 @@ namespace ScenarioEngine.Editor
             public string OldPath;
             public string NewPath;
             public string IntermediatePath;
+            public string DatabasePath;
+            public string DatabaseGuid;
             public List<Backup> Files = new List<Backup>();
             public List<string> CompletedSteps = new List<string>();
             public List<string> Errors = new List<string>();
@@ -43,7 +45,6 @@ namespace ScenarioEngine.Editor
 
         private readonly HashSet<string> _affectedGuids = new HashSet<string>();
         private readonly List<string> _referenceDescriptions = new List<string>();
-        private string _databasePath;
 
         private ScenarioRename(ScenarioTextFileStore store) { _store = store; }
 
@@ -55,6 +56,7 @@ namespace ScenarioEngine.Editor
             string newId, ScenarioTextFileStore store)
         {
             if (File.Exists(RecoveryPath)) throw new InvalidOperationException("Resolve the interrupted rename first: " + RecoveryPath);
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Stop Play Mode before renaming a scenario.");
             RequireSavedScenarioEdits();
             if (index.Diagnostics.Exists(diagnostic => diagnostic.Code == "SCN-ID-DUPLICATE"))
                 throw new InvalidOperationException("Resolve duplicate scenario IDs before renaming references.");
@@ -162,8 +164,11 @@ namespace ScenarioEngine.Editor
         private void BackUpDatabase()
         {
             string path = ScenarioEngineSettings.instance.ScenarioDatabasePath;
-            if (!IsAssetPath(path) || AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(path) == null) return;
-            _databasePath = path;
+            if (!IsAssetPath(path) || AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(path) == null)
+                throw new InvalidOperationException("The scenario database was not found at " + path +
+                    ". Fix its path in the Configuration window before renaming, so saves can follow the rename.");
+            _recovery.DatabasePath = path;
+            _recovery.DatabaseGuid = AssetDatabase.AssetPathToGUID(path);
             BackUp(path);
         }
 
@@ -187,8 +192,10 @@ namespace ScenarioEngine.Editor
                 UnityEngine.Object asset = AssetDatabase.LoadMainAssetAtPath(_store.ResolvePath(guid));
                 if (asset == null || EditorUtility.IsDirty(asset)) throw new InvalidOperationException("Save or discard affected asset edits before renaming: " + _store.ResolvePath(guid));
             }
-            if (_databasePath != null && EditorUtility.IsDirty(AssetDatabase.LoadMainAssetAtPath(_databasePath)))
-                throw new InvalidOperationException("Save the scenario database before renaming: " + _databasePath);
+            if (_recovery.DatabasePath != null && AssetDatabase.AssetPathToGUID(_recovery.DatabasePath) != _recovery.DatabaseGuid)
+                throw new IOException("The scenario database moved or was replaced. Refresh before renaming: " + _recovery.DatabasePath);
+            if (_recovery.DatabasePath != null && EditorUtility.IsDirty(AssetDatabase.LoadMainAssetAtPath(_recovery.DatabasePath)))
+                throw new InvalidOperationException("Save the scenario database before renaming: " + _recovery.DatabasePath);
             foreach (Backup file in _recovery.Files)
                 if (!File.Exists(file.Path) || Convert.ToBase64String(File.ReadAllBytes(file.Path)) != file.Base64Bytes)
                     throw new IOException("A source or meta changed. Refresh before renaming: " + file.Path);
@@ -298,13 +305,14 @@ namespace ScenarioEngine.Editor
 
         private void RecordRenameInDatabase()
         {
-            if (_databasePath == null) return;
-            ScenarioDatabase database = AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(_databasePath);
-            if (database == null) throw new IOException("The scenario database is missing: " + _databasePath);
+            ScenarioDatabase database = AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(_recovery.DatabasePath);
+            if (database == null || AssetDatabase.AssetPathToGUID(_recovery.DatabasePath) != _recovery.DatabaseGuid)
+                throw new IOException("The scenario database is missing or was replaced: " + _recovery.DatabasePath);
             database.RecordRename(_recovery.OldId, _recovery.NewId);
+            database.RenameCatalogEntry(_recovery.OldId, _recovery.NewId);
             EditorUtility.SetDirty(database);
             _store.SaveAsset(database);
-            RecordStep("Recorded the rename in " + _databasePath);
+            RecordStep("Recorded the rename in " + _recovery.DatabasePath);
         }
 
         private void RecordStep(string step)
@@ -380,8 +388,9 @@ namespace ScenarioEngine.Editor
             List<string> errors = new List<string>();
             MoveRenamedScenarioBack(recovery, store, errors);
             bool originalPathRestored = store.ResolvePath(recovery.SourceGuid) == recovery.OldPath;
-            RestoreBackedUpBytes(recovery, store, originalPathRestored, errors);
-            ReimportAndVerifyRestoredFiles(recovery, store, errors);
+            bool databaseMoved = HasDatabaseMoved(recovery, store, errors);
+            RestoreBackedUpBytes(recovery, store, originalPathRestored, databaseMoved, errors);
+            ReimportAndVerifyRestoredFiles(recovery, store, databaseMoved, errors);
             if (errors.Count == 0)
             {
                 try { File.Delete(RecoveryPath); }
@@ -416,21 +425,36 @@ namespace ScenarioEngine.Editor
             catch (Exception exception) { errors.Add("Restore path: " + exception.Message); }
         }
 
-        private static void RestoreBackedUpBytes(Recovery recovery, ScenarioTextFileStore store, bool originalPathRestored, List<string> errors)
+        private static bool HasDatabaseMoved(Recovery recovery, ScenarioTextFileStore store, List<string> errors)
+        {
+            if (string.IsNullOrEmpty(recovery.DatabaseGuid)) return false;
+            string currentPath = store.ResolvePath(recovery.DatabaseGuid);
+            if (currentPath == recovery.DatabasePath) return false;
+            errors.Add("The scenario database moved from " + recovery.DatabasePath + " to " +
+                (string.IsNullOrEmpty(currentPath) ? "(missing)" : currentPath) +
+                " after the rename was interrupted. Move it back, then recover again.");
+            return true;
+        }
+
+        private static void RestoreBackedUpBytes(Recovery recovery, ScenarioTextFileStore store, bool originalPathRestored,
+            bool databaseMoved, List<string> errors)
         {
             foreach (Backup file in recovery.Files)
             {
                 if (!originalPathRestored && (file.Path == recovery.OldPath || file.Path == recovery.OldPath + ".meta")) continue;
+                if (databaseMoved && file.Path == recovery.DatabasePath) continue;
                 try { store.WriteBytesAtomic(file.Path, Convert.FromBase64String(file.Base64Bytes)); }
                 catch (Exception exception) { errors.Add(file.Path + ": " + exception.Message); }
             }
         }
 
-        private static void ReimportAndVerifyRestoredFiles(Recovery recovery, ScenarioTextFileStore store, List<string> errors)
+        private static void ReimportAndVerifyRestoredFiles(Recovery recovery, ScenarioTextFileStore store,
+            bool databaseMoved, List<string> errors)
         {
             foreach (Backup file in recovery.Files)
             {
                 if (file.Path.EndsWith(".meta", StringComparison.Ordinal)) continue;
+                if (databaseMoved && file.Path == recovery.DatabasePath) continue;
                 try
                 {
                     store.ImportAsset(file.Path);

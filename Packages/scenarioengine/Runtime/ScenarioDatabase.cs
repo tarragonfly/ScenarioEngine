@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using ScenarioEngine.Inspector;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -19,6 +20,9 @@ public class ScenarioDatabase : ScriptableObject
 
     public string DatabaseIdentity => _databaseIdentity;
 
+    public bool HasIdentity => !string.IsNullOrEmpty(_databaseIdentity) &&
+                               !string.Equals(_databaseIdentity, OldDefaultDatabaseIdentity, StringComparison.Ordinal);
+
     [SerializeField, ReadOnly, Tooltip("Scenario IDs changed by the rename tool, oldest first. Restore follows them to find a saved scenario under its new ID.")]
     private List<RenamedScenario> _renamedScenarios = new();
 
@@ -35,6 +39,9 @@ public class ScenarioDatabase : ScriptableObject
     [Header("Text Scenario Assets")]
     [SerializeField, ReadOnly]
     private Dictionary<string, TextAsset> _textScenarios = new();
+
+    [SerializeField, ReadOnly, Tooltip("Asset GUID of each scenario ID. Restore treats a saved scenario whose ID now names another asset as deleted.")]
+    private Dictionary<string, string> _scenarioAssetGuids = new();
 
     public Dictionary<string, SoScenario> SoScenarios => _soScenarios;
     public Dictionary<string, TextAsset> TextScenarios => _textScenarios;
@@ -129,40 +136,77 @@ public class ScenarioDatabase : ScriptableObject
 
     public bool ContainsScenario(string id) => SoScenarios.ContainsKey(id) || TextScenarios.ContainsKey(id);
 
-    public string FindRenamedId(string scenarioId)
+    internal string FindTextScenarioId(TextAsset asset)
     {
-        string id = scenarioId;
-        HashSet<string> followed = new HashSet<string>(StringComparer.Ordinal);
-        while (!string.IsNullOrEmpty(id) && !ContainsScenario(id) && followed.Add(id))
+        if (asset == null) return null;
+        foreach (KeyValuePair<string, TextAsset> entry in TextScenarios)
+            if (entry.Value == asset) return entry.Key;
+        return null;
+    }
+
+    public string FindRenamedId(string savedId, int renamesSeenBySave, out bool idTakenByLaterRename)
+    {
+        idTakenByLaterRename = false;
+        string id = savedId;
+        if (string.IsNullOrEmpty(id)) return id;
+        for (int index = Math.Max(0, renamesSeenBySave); index < _renamedScenarios.Count; index++)
         {
-            RenamedScenario rename = _renamedScenarios.FindLast(entry => entry != null && entry.OldId == id);
-            if (rename == null) break;
-            id = rename.NewId;
+            RenamedScenario rename = _renamedScenarios[index];
+            if (rename == null) continue;
+            if (string.Equals(rename.NewId, id, StringComparison.Ordinal))
+            {
+                idTakenByLaterRename = true;
+                return savedId;
+            }
+
+            if (string.Equals(rename.OldId, id, StringComparison.Ordinal)) id = rename.NewId;
         }
 
         return id;
     }
 
+    public string FindScenarioAssetGuid(string id) =>
+        !string.IsNullOrEmpty(id) && _scenarioAssetGuids.TryGetValue(id, out string guid) ? guid : null;
+
+    internal bool HasScenarioAssetGuids(IReadOnlyDictionary<string, string> guids)
+    {
+        if (guids.Count != _scenarioAssetGuids.Count) return false;
+        foreach (KeyValuePair<string, string> entry in guids)
+            if (!_scenarioAssetGuids.TryGetValue(entry.Key, out string guid) || guid != entry.Value) return false;
+        return true;
+    }
+
+    internal void RenameCatalogEntry(string oldId, string newId)
+    {
+        if (_soScenarios.Remove(oldId, out SoScenario asset)) _soScenarios[newId] = asset;
+        if (_textScenarios.Remove(oldId, out TextAsset text)) _textScenarios[newId] = text;
+        if (_scenarioAssetGuids.Remove(oldId, out string guid)) _scenarioAssetGuids[newId] = guid;
+        ClearParsedTextCache();
+    }
+
+    internal void SetScenarioAssetGuids(IReadOnlyDictionary<string, string> guids)
+    {
+        _scenarioAssetGuids.Clear();
+        foreach (KeyValuePair<string, string> entry in guids) _scenarioAssetGuids.Add(entry.Key, entry.Value);
+    }
+
+    internal string DigestOfRenames(int count)
+    {
+        StringBuilder log = new StringBuilder();
+        for (int index = 0; index < count && index < _renamedScenarios.Count; index++)
+            log.Append(_renamedScenarios[index]?.OldId).Append('\n').Append(_renamedScenarios[index]?.NewId).Append('\n');
+        return ScenarioContentHash.Calculate(log.ToString());
+    }
+
     internal void RecordRename(string oldId, string newId)
     {
-        _renamedScenarios.RemoveAll(entry => entry == null || entry.OldId == newId);
         _renamedScenarios.Add(new RenamedScenario { OldId = oldId, NewId = newId });
         KeepValuesForReset();
     }
 
-    internal List<RenamedScenario> RemoveRenamesOfReusedIds()
-    {
-        List<RenamedScenario> reused = _renamedScenarios.FindAll(entry => entry != null && ContainsScenario(entry.OldId));
-        if (reused.Count == 0) return reused;
-        _renamedScenarios.RemoveAll(reused.Contains);
-        KeepValuesForReset();
-        return reused;
-    }
-
     internal bool AssignRandomIdentityIfMissing()
     {
-        if (!string.IsNullOrEmpty(_databaseIdentity) &&
-            !string.Equals(_databaseIdentity, OldDefaultDatabaseIdentity, StringComparison.Ordinal)) return false;
+        if (HasIdentity) return false;
         _databaseIdentity = NewDatabaseIdentity();
         KeepValuesForReset();
         return true;

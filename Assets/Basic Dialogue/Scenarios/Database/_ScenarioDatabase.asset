@@ -22,5 +22,12 @@ MonoBehaviour:
   _textScenarios:
   - key: BasicDialogue
     value: {fileID: 9027929339269108002, guid: ac0d998a511fee449b01d93805926757, type: 3}
+  _scenarioAssetGuids:
+  - key: SampleEnding
+    value: cfafaad7ac0262642842cb7767c904ea
+  - key: SampleStart
+    value: 021649bee28fc334abfb50b883c147cc
+  - key: BasicDialogue
+    value: ac0d998a511fee449b01d93805926757
   InferredVariables: []
   Characters: {fileID: 11400000, guid: df537e39d8ab9874eba5a8b9fb4a2c15, type: 2}

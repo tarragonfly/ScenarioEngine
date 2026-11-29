@@ -133,7 +133,8 @@ namespace ScenarioEngine.Editor
             if (runner == null || string.IsNullOrEmpty(json)) return;
 
             _testSaveStatusLabel.text = "Restored the captured save. Moved steps are in the Console and are listed here when the restored test ends.";
-            ScenarioRunResult result = await runner.RestoreStateAsync(JsonUtility.FromJson<SequencerState>(json));
+            ScenarioRunResult result = await runner.RestoreStateAsync(JsonUtility.FromJson<SequencerState>(json),
+                new ScenarioRunOptions { AllowMissingCharacterStage = true });
             if (_testSaveStatusLabel == null) return;
             List<string> lines = new List<string> { $"Restore ended: {result.Status}. {result.Message}" };
             foreach (ScenarioMovedFrame moved in result.MovedFrames) lines.Add(moved.ToString());

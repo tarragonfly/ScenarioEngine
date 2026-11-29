@@ -144,6 +144,12 @@ namespace ScenarioEngine.Tests
         [TestCase("version1")]
         [TestCase("version4")]
         [TestCase("database")]
+        [TestCase("counts")]
+        [TestCase("renames")]
+        [TestCase("rename history")]
+        [TestCase("negative renames")]
+        [TestCase("missing position")]
+        [TestCase("empty rename digest")]
         [TestCase("json")]
         public async Task MalformedRestore_LeavesHealthyRunAndBlackboardUntouched(string corruption)
         {
@@ -163,6 +169,16 @@ namespace ScenarioEngine.Tests
                 // Format 4 stored content-derived choice IDs; format 5 stores authored, optional ones.
                 case "version4": state.Version = 4; break;
                 case "database": state.DatabaseIdentity = "FixOther"; break;
+                case "counts": state.InvocationCounts.Add(new ScenarioInvocationCount { ScenarioId = "FixSave", Count = -1 }); break;
+                case "renames": state.RenamesSeenAtSave = 2; break;
+                case "negative renames": state.RenamesSeenAtSave = -1; break;
+                case "missing position": state.CallStack[0].CommandFingerprint = null; break;
+                case "empty rename digest": state.RenameLogDigest = null; break;
+                case "rename history":
+                    _database.RecordRename("Unrelated", "Elsewhere");
+                    state.RenamesSeenAtSave = 1;
+                    state.RenameLogDigest = "FixOther";
+                    break;
                 case "json": state.BlackboardJson = "[{\"Key\":\"FixValue\",\"Type\":\"int\",\"Value\":99},null]"; break;
             }
             ScenarioRunResult rejected = await _runner.RestoreStateAsync(state);
@@ -174,6 +190,21 @@ namespace ScenarioEngine.Tests
             Assert.That(_runner.LastFailure, Is.Null);
             advance.TrySetResult();
             Assert.That((await active).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public async Task OlderSaveVersion_IsRejectedForItsVersionBeforeItsRenameHistory()
+        {
+            SoScenario target = NewScenarioInDatabase("FixTarget", new CommandLog { Message = "Fix" });
+            SequencerState state = State(target);
+            state.Version = 8;
+            state.RenameLogDigest = null;
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("version 8 is incompatible"));
+
+            ScenarioRunResult rejected = await _runner.RestoreStateAsync(state);
+
+            Assert.That(rejected.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(rejected.Message, Does.Contain("version 8 is incompatible"));
         }
 
         [Test]
@@ -272,20 +303,104 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
-        public void FindRenamedId_FollowsRenameChainsAndStopsAtAScenarioThatExists()
+        public async Task Restore_DropsTheCountOfADeletedScenarioWhoseIdARenameTook()
         {
-            NewScenarioInDatabase("Third");
-            NewScenarioInDatabase("Back");
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            NewScenarioInDatabase("Second", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            SoScenario first = NewScenarioInDatabase("First", new CommandGoToScenario { TargetScenarioId = "Second" });
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(first).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.State.InvocationCounts.Select(count => count.ScenarioId), Is.EquivalentTo(new[] { "First", "Second" }));
+            await _runner.StopScenarioAsync();
+            await active;
+
+            _database.SoScenarios.Remove("First");
+            RenameInDatabase("Second", "First");
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+
+            Assert.That(restored.IsCompleted, Is.False, _runner.LastFailure?.Message);
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public async Task DatabaseWithoutIdentity_RefusesToCaptureAndToRestore()
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            SoScenario source = NewScenarioInDatabase("FixSave", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult saved = await _runner.CaptureStateAsync();
+            SetSerializedField(_database, "_databaseIdentity", "ScenarioDatabase");
+
+            ScenarioStateCaptureResult refused = await _runner.CaptureStateAsync();
+            advance.TrySetResult();
+            await active;
+            saved.State.DatabaseIdentity = "ScenarioDatabase";
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("has no identity yet"));
+            ScenarioRunResult rejected = await _runner.RestoreStateAsync(saved.State);
+
+            Assert.That(refused.Status, Is.EqualTo(ScenarioCaptureStatus.NotSaveableNow));
+            Assert.That(refused.Message, Does.Contain("no identity"));
+            Assert.That(rejected.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+        }
+
+        [Test]
+        public void FindRenamedId_ReplaysOnlyTheRenamesRecordedAfterTheSaveInOrder()
+        {
             _database.RecordRename("First", "Second");
             _database.RecordRename("Second", "Third");
             _database.RecordRename("Back", "Away");
             _database.RecordRename("Away", "Back");
 
-            Assert.That(_database.FindRenamedId("First"), Is.EqualTo("Third"));
-            Assert.That(_database.FindRenamedId("Back"), Is.EqualTo("Back"));
-            Assert.That(_database.FindRenamedId("Away"), Is.EqualTo("Back"));
-            Assert.That(_database.FindRenamedId("Unknown"), Is.EqualTo("Unknown"));
-            Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "First", "Second", "Away" }));
+            Assert.That(_database.FindRenamedId("First", 0, out bool firstTaken), Is.EqualTo("Third"));
+            Assert.That(firstTaken, Is.False);
+            Assert.That(_database.FindRenamedId("Back", 0, out _), Is.EqualTo("Back"));
+            Assert.That(_database.FindRenamedId("Away", 0, out bool awayTaken), Is.EqualTo("Away"));
+            Assert.That(awayTaken, Is.True, "Away didn't exist before Back was renamed to it, so an older save's Away was another scenario.");
+            Assert.That(_database.FindRenamedId("Second", 1, out _), Is.EqualTo("Third"));
+            Assert.That(_database.FindRenamedId("First", 2, out _), Is.EqualTo("First"));
+            Assert.That(_database.FindRenamedId("Unknown", 0, out bool unknownTaken), Is.EqualTo("Unknown"));
+            Assert.That(unknownTaken, Is.False);
+            Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "First", "Second", "Back", "Away" }));
+        }
+
+        [Test]
+        public void RenameCatalogEntry_MovesTheScenarioAndItsAssetGuidToTheNewId()
+        {
+            SoScenario scenario = NewScenarioInDatabase("OldName");
+            _database.SetScenarioAssetGuids(new Dictionary<string, string> { ["OldName"] = "scenario-asset" });
+
+            _database.RenameCatalogEntry("OldName", "NewName");
+
+            Assert.That(_database.ContainsScenario("OldName"), Is.False);
+            Assert.That(_database.SoScenarios["NewName"], Is.SameAs(scenario));
+            Assert.That(_database.FindScenarioAssetGuid("NewName"), Is.EqualTo("scenario-asset"));
+            Assert.That(_database.FindScenarioAssetGuid("OldName"), Is.Null);
+        }
+
+        [Test]
+        public async Task Restore_IgnoresRenamesRecordedBeforeTheSave()
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _database.RecordRename("Intro", "Prologue");
+            NewScenarioInDatabase("Prologue", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Prologue line" });
+            SoScenario intro = NewScenarioInDatabase("Intro", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "New intro line" });
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(intro).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.State.RenamesSeenAtSave, Is.EqualTo(1));
+            await _runner.StopScenarioAsync();
+            await active;
+            _database.SoScenarios.Remove("Intro");
+
+            ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);
+
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.StartOver), restored.Message);
         }
 
         [Test]
@@ -339,19 +454,6 @@ namespace ScenarioEngine.Tests
 
             Assert.That(_database.DatabaseIdentity, Is.EqualTo(identity));
             Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "OldName" }));
-        }
-
-        [Test]
-        public void RemoveRenamesOfReusedIds_ReturnsRenamesWhoseOldIdIsAScenarioAgain()
-        {
-            _database.RecordRename("Intro", "Prologue");
-            _database.RecordRename("Gone", "Kept");
-            NewScenarioInDatabase("Intro");
-
-            List<RenamedScenario> reused = _database.RemoveRenamesOfReusedIds();
-
-            Assert.That(reused.Select(rename => rename.OldId), Is.EqualTo(new[] { "Intro" }));
-            Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "Gone" }));
         }
 
         [Test]
@@ -850,12 +952,13 @@ namespace ScenarioEngine.Tests
         private SequencerState State(SoScenario scenario) => new SequencerState
         {
             DatabaseIdentity = _database.DatabaseIdentity,
+            RenameLogDigest = _database.DigestOfRenames(0),
             SaveCompatibilityVersion = 1,
             BlackboardSchemaHash = ScenarioContentHash.Calculate(string.Empty),
             BlackboardJson = "[]",
             CallStack = new List<ScenarioFrame>
             {
-                new ScenarioFrame { ScenarioId = scenario.ScenarioId },
+                new ScenarioFrame { ScenarioId = scenario.ScenarioId, CommandFingerprint = ScenarioCommandFingerprints.Of(scenario.Commands[0], _database) },
             },
             InvocationCounts = new List<ScenarioInvocationCount>
             {

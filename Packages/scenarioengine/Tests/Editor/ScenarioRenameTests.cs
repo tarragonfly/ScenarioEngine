@@ -161,6 +161,68 @@ namespace ScenarioEngine.Editor.Tests
         }
 
         [Test]
+        public void Rename_RefusesToStartWithoutTheScenarioDatabase()
+        {
+            ScenarioEngineSettings.instance.ScenarioDatabasePath = Root + "/Database/Missing.asset";
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+                ScenarioRename.Prepare(CreateIndex(), _targetGuid, "Old", "New", _store));
+
+            Assert.That(refused.Message, Does.Contain("database was not found"));
+            AssertOriginalFiles();
+        }
+
+        [Test]
+        public void Rename_RefusesADatabaseReplacedAfterPrepare()
+        {
+            string movedPath = Root + "/Database/Moved.asset";
+            using ScenarioRename rename = ScenarioRename.Prepare(CreateIndex(), _targetGuid, "Old", "New", _store);
+            Assert.That(AssetDatabase.MoveAsset(DatabasePath, movedPath), Is.Empty);
+            Assert.That(AssetDatabase.CopyAsset(movedPath, DatabasePath), Is.True);
+
+            Assert.That(rename.Apply(out string error), Is.False);
+
+            Assert.That(error, Does.Contain("moved or was replaced"));
+            Assert.That(AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(movedPath).RenamedScenarios, Is.Empty);
+            Assert.That(AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(DatabasePath).RenamedScenarios, Is.Empty);
+            Assert.That(AssetDatabase.GUIDToAssetPath(_targetGuid), Is.EqualTo(Root + "/Old.scn"));
+        }
+
+        [Test]
+        public void BuildValidation_ReportsADatabaseWithoutIdentity()
+        {
+            using (SerializedObject database = new SerializedObject(AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(DatabasePath)))
+            {
+                database.FindProperty("_databaseIdentity").stringValue = "ScenarioDatabase";
+                database.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            ScenarioValidationResult result = ScenarioBuildValidator.ValidateProject(updateDatabase: false);
+
+            Assert.That(result.Diagnostics.Exists(item => item.Code == "SCN-DATABASE-IDENTITY"), Is.True);
+        }
+
+        [Test]
+        public void Rename_RecoveryRefusesADatabaseMovedSinceTheInterruptedRename()
+        {
+            using (ScenarioRename rename = ScenarioRename.Prepare(CreateIndex(), _targetGuid, "Old", "New", _store))
+            {
+                _store.Failure = "move";
+                _store.FailRestore = true;
+                Assert.That(rename.Apply(out _), Is.False);
+            }
+            string movedPath = Root + "/Database/Moved.asset";
+            Assert.That(AssetDatabase.MoveAsset(DatabasePath, movedPath), Is.Empty);
+
+            Assert.That(ScenarioRename.RestorePending(out string movedError), Is.False);
+            Assert.That(movedError, Does.Contain("moved from " + DatabasePath + " to " + movedPath));
+            Assert.That(File.Exists(DatabasePath), Is.False);
+            Assert.That(AssetDatabase.MoveAsset(movedPath, DatabasePath), Is.Empty);
+            Assert.That(ScenarioRename.RestorePending(out string restoreError), Is.True, restoreError);
+            AssertOriginalFiles();
+        }
+
+        [Test]
         public void Rename_RejectsStaleSourceAndCompetingBufferBeforeMutation()
         {
             ScenarioTextEditBuffer buffer = ScriptableObject.CreateInstance<ScenarioTextEditBuffer>();

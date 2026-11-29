@@ -570,6 +570,34 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
+        public async Task StartOver_ShowsTheSavedStageBeforeApplyingAnEffectInsideACharacter()
+        {
+            AttachStage();
+            new GameObject("Hat").transform.SetParent(_lookPrefab.transform);
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            SoScenario source = NewScenario("FixGoneHat", Show("MIA", "Happy", "Left"),
+                new CallbackCommand((runner, ct) => new CommandSetGameObject
+                {
+                    Target = ShownLook("MIA").transform.Find("Hat").gameObject,
+                    IsActive = false,
+                }.ExecuteAsync(runner, ct)),
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
+            await _runner.StopScenarioAsync();
+            await active;
+            await PlayAsync("FixEmptyStage", new CommandLog { Message = "Fix" });
+            _database.SoScenarios.Remove("FixGoneHat");
+
+            ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);
+
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.StartOver), restored.Message);
+            Assert.That(ShownLook("MIA").transform.Find("Hat").gameObject.activeSelf, Is.False);
+        }
+
+        [Test]
         public async Task SceneEffectOnAHiddenCharacter_IsNotCarriedToItsNextLook()
         {
             AttachStage();

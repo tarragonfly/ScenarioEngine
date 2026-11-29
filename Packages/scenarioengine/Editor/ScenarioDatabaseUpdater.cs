@@ -123,18 +123,19 @@ namespace ScenarioEngine.Editor
                 foreach (KeyValuePair<string, VariableType> entry in result.Inputs.InferredVariables)
                     database.InferredVariables.Add(new InferredVariable { Key = entry.Key, Type = entry.Value });
                 database.Characters = ScenarioCharacterCatalog.LoadCast();
+                database.SetScenarioAssetGuids(CollectScenarioAssetGuids(result));
             }
 
-            foreach (RenamedScenario reused in database.RemoveRenamesOfReusedIds())
-            {
-                changed = true;
-                Debug.LogWarning($"[ScenarioDatabaseUpdater] Scenario ID '{reused.OldId}' is in use again after it was renamed to '{reused.NewId}'. Saves made inside the old '{reused.OldId}' now load the new '{reused.OldId}', not '{reused.NewId}'.", database);
-            }
-
-            if (changed)
+            if (changed || EditorUtility.IsDirty(database))
             {
                 EditorUtility.SetDirty(database);
                 AssetDatabase.SaveAssetIfDirty(database);
+            }
+
+            if (EditorUtility.IsDirty(database))
+            {
+                Debug.LogError($"[ScenarioValidation] The scenario database at '{settings.ScenarioDatabasePath}' could not be saved. Make it writable, then run Validate All Scenarios.", database);
+                return false;
             }
 
             ScenarioProjectIndex.ClearResolvedLookupDiagnostic();
@@ -202,6 +203,16 @@ namespace ScenarioEngine.Editor
             }
         }
 
+        private static Dictionary<string, string> CollectScenarioAssetGuids(ScenarioValidationResult result)
+        {
+            Dictionary<string, string> guids = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, SoScenario> entry in result.SoScenarios)
+                guids[entry.Key] = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(entry.Value));
+            foreach (KeyValuePair<string, TextAsset> entry in result.TextScenarios)
+                guids[entry.Key] = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(entry.Value));
+            return guids;
+        }
+
         internal static bool MatchesCatalog(ScenarioDatabase database, ScenarioValidationResult result)
         {
             if (database.SoScenarios.Count != result.SoScenarios.Count ||
@@ -218,7 +229,8 @@ namespace ScenarioEngine.Editor
                     return false;
             }
 
-            return database.Characters == ScenarioCharacterCatalog.LoadCast() && MatchesInferredVariables(database, result);
+            return database.Characters == ScenarioCharacterCatalog.LoadCast() && MatchesInferredVariables(database, result) &&
+                   database.HasScenarioAssetGuids(CollectScenarioAssetGuids(result));
         }
 
         private static bool MatchesInferredVariables(ScenarioDatabase database, ScenarioValidationResult result)

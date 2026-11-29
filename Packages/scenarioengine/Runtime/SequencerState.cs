@@ -38,9 +38,12 @@ namespace ScenarioEngine
         public string ScenarioId;
         public int CommandIndex;
         public int InvocationOrdinal;
+        public string ScenarioAssetGuid;
         public string CommandFingerprint;
         public List<string> FingerprintsBefore = new List<string>();
         public List<string> FingerprintsAfter = new List<string>();
+
+        [NonSerialized] internal bool SavedScenarioReplaced;
 
         public ScenarioFrame Clone()
         {
@@ -110,6 +113,11 @@ namespace ScenarioEngine
 
         public ScenarioCommandPhase CommandPhase = ScenarioCommandPhase.Active;
         public string PickedChoiceTargetId;
+        public string PickedChoiceTargetAssetGuid;
+        public int RenamesSeenAtSave;
+        public string RenameLogDigest;
+
+        [NonSerialized] internal bool PickedTargetReplaced;
 
         public SequencerState Clone()
         {

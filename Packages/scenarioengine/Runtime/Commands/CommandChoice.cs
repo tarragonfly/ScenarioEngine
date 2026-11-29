@@ -276,8 +276,8 @@ public class CommandChoice : CommandBase
 
     internal void GoToSavedPick(ScenarioRunner scenarioRunner, string targetId)
     {
-        if (NestsTarget || FindOptionLeadingTo(targetId) == null)
-            Fail($"the saved pick '{targetId}' is no longer an option of this choice.");
+        if (NestsTarget)
+            Fail($"the saved pick '{targetId}' can't be followed because this choice now nests its target.");
         else if (!scenarioRunner.RequestGoToScenario(targetId, this))
             Fail($"saved target scenario '{targetId}' was not found.");
     }

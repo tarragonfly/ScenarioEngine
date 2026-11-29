@@ -311,7 +311,7 @@ namespace ScenarioEngine
             _savedChildFrames = null;
             _savedPickedChoiceTargetId = null;
             IsRestoring = false;
-            ReportMovedFrames(movedFrames);
+            ReplaceMovedFrames(movedFrames);
         }
 
         public UniTask ExecuteNestedScenarioAsync(IScenario scenario, CancellationToken ct)

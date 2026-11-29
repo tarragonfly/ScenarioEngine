@@ -255,6 +255,14 @@ namespace ScenarioEngine.Editor
             ScenarioDatabase database = AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(settings.ScenarioDatabasePath);
             if (database == null) return;
 
+            if (EditorUtility.IsDirty(database))
+                AddBuildDiagnostic(result, "SCN-DATABASE-UNSAVED",
+                    "The scenario database has unsaved changes, so the build would not include them. Save the project or run Validate All Scenarios.",
+                    settings.ScenarioDatabasePath);
+            if (!database.HasIdentity)
+                AddBuildDiagnostic(result, "SCN-DATABASE-IDENTITY",
+                    "The scenario database has no identity yet, so saves can't be captured or restored. Run Validate All Scenarios to give it one.",
+                    settings.ScenarioDatabasePath);
             if (!ScenarioDatabaseUpdater.MatchesCatalog(database, result))
                 AddBuildDiagnostic(result, "SCN-DATABASE-STALE",
                     "Generated scenario lookup does not match the saved scenarios and verified line IDs. Let imports finish, then refresh or run Validate All Scenarios.",
