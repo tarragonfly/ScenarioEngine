@@ -1,6 +1,6 @@
 # Scenario Engine
 
-Scenario Engine is a Unity package that plays dialogue and story scenarios. You write scenarios as `.scn` text files or as `SoScenario` assets, and a `ScenarioRunner` plays them: dialogue lines, choices, variables and expressions, branches, a character stage, and save and restore. The editor side has a Scenario Editor window, Logic Preview, a debug window and validation that runs before Play Mode and builds.
+Scenario Engine is a Unity package that plays dialogue and story scenarios. You write scenarios as `.scn` text files or as `SoScenario` assets, and a `ScenarioRunner` plays them: dialogue lines, choices, variables and expressions, branches, a character stage, voice clips, and save and restore. The editor side has a Scenario Editor window, Logic Preview, a debug window and validation that runs before Play Mode and builds.
 
 The package is developed for the author's own and client projects. It comes with no support.
 
@@ -8,7 +8,7 @@ The package is developed for the author's own and client projects. It comes with
 
 - Unity 6000.6 or later
 - [UniTask](https://github.com/Cysharp/UniTask), added to the project manifest by git URL
-- `com.unity.nuget.newtonsoft-json` 3.2.2, resolved from the package manifest
+- `com.unity.nuget.newtonsoft-json` 3.2.2 and `com.unity.modules.audio`, resolved from the package manifest
 
 The package has no runtime UI. Your game supplies the dialogue box, the choice list and the name field.
 
@@ -80,10 +80,103 @@ A `.scn` file imports as a `TextAsset`. Its file name without the extension is t
 | `@delay 1.5` | Wait |
 | `@setgo Door active:false` | Turn a scene object on or off by name |
 | `@log "Reached the market"` | Write to the Console |
+| `@voice IntroGUIDE3` | Voice clip for the next line, `none` for a silent line, or `keep:true` for a voice under the following lines. See [Voice](#voice) |
 
 Add `targettype:SoScenario` to `@choice`, `@branch` and `@nestbranch` when the target is an asset scenario. Arguments are positional or `name:value`, and quoted values may contain spaces.
 
 Dialogue lines, choice labels, choice reasons and character display names show `{expression}` values, such as `{PlayerName}` or `{Price - Gold}`. `{{` and `}}` are literal braces. Variables are declared with their type and default value in the blackboard preset; a variable that only scenarios set gets its type from those writes.
+
+## Voice
+
+A `ScenarioVoicePlayer` plays a voice clip for each dialogue line. A line gets its clip from a `@voice` command written before it, or from autovoicing, which keys a clip by scenario ID and line number.
+
+### Setup
+
+1. Create a voice library with **Assets > Create > Scenario Engine > Voice Library**. Set Voice Folder to the folder with your clips, such as `Assets/Voice`, and press Rebuild from Voice Folder.
+2. Assign the library to the scenario database's Voices field.
+3. Add `ScenarioVoicePlayer` to the runner object. Set Runner, and an `AudioMixerGroup` as Output.
+4. Set the clips to the Streaming load type. Validation reports linked clips that don't stream, and the Voice Over window reimports them.
+
+Test play in the Scenario Editor adds a voice player to its runner when the database has a voice library, and an `AudioListener` when no loaded scene has an enabled one.
+
+### Keys
+
+- A key is the clip's file name without the extension. A clip can sit in any subfolder of Voice Folder, and moving it doesn't change its key.
+- Keys are unique across the project, compared case-insensitively, and use only `A-Z`, `a-z`, `0-9`, `_`, `.` and `-`.
+- `none` and `stop` are reserved.
+- After Relink all moved lines, an entry's key can differ from its clip's file name. Rebuild from Voice Folder keeps every key the library already links to a clip in the folder.
+
+### @voice
+
+| Form | Effect |
+|---|---|
+| `@voice IntroGUIDE3` | The next dialogue line plays clip `IntroGUIDE3` instead of its autovoice clip. This works with autovoicing off too. |
+| `@voice none` | The next dialogue line is silent, also with autovoicing on. |
+| `@voice Rain keep:true loop:true` | Plays `Rain` at once on the kept channel, under the following lines, until `@voice stop`, another kept voice or the end of the run. A kept clip that doesn't loop ends by itself. |
+| `@voice stop` | Stops the kept voice. |
+| `volume:0.6` | Sets the clip's volume from 0 to 1 on any form that plays a clip. |
+
+A `@voice` binds the next dialogue line in the same scenario. A choice, go-to, branch or nest command before that line, or the end of the scenario, leaves it unbound. With two `@voice` commands before one line, the later one wins.
+
+The Scenario Editor's key field lists the library's keys and accepts any typed key. **Add @voice Keys to This Scenario** in the Scenario Editor's menu, and Add @voice keys in the Voice Over window, write a `@voice` line above every line that needs voice and has no key. Suggested keys are `<ScenarioId><SPEAKER><n>`, such as `IntroGUIDE3`:
+
+- `n` follows the nearest key above with the same scenario and speaker, or else comes before the nearest one below. A speaker with no key in the scenario starts at 1.
+- Between two taken numbers, a letter is added: `11a`, then `11b`.
+- A key counts as taken when a scenario uses it, the library has it, or a clip under Voice Folder has it as its file name.
+- A scenario ID with characters outside the key characters gets no suggestion.
+
+### Autovoicing
+
+With Auto Voicing on in the voice library, a line without `@voice` plays the clip keyed `<ScenarioId>.<line>`: the source line in a text scenario, such as `BasicDialogue.12.wav` for line 12 of `BasicDialogue.scn`, and the step number in an asset scenario.
+
+Line numbers move when lines are added above. Each library entry stores the speaker and text of the line it was linked for. When the line a key plays no longer matches, validation reports `SCN-VOICE-TEXT-CHANGED`, and Relink all moved lines in the Voice Over window moves the key to the line that matches, when exactly one line in the scenario matches and has no clip. Other moved keys, and keys a `@voice` command plays, are listed for review. Freeze autovoice keys writes `@voice <current key>` above every autovoiced line that has a clip, to switch a scenario to `@voice`. The keys and clips stay the same. The confirm dialog lists any autovoiced line below that would move onto another clip's key.
+
+### Playback
+
+- The voice starts before the line is shown. The line waits for the clip to load, up to Load Timeout Seconds on the player (10 by default, 0 for no limit), counted while the voice isn't paused. After that the line shows without voice, `ClipMissing` fires, and a clip that arrives later is released.
+- The voice stops when the player continues, unless Stop On Advance is off. A line without a clip stops the previous line's voice and raises `ClipMissing`.
+- Fast-forward plays nothing, and stops a line from waiting for a clip that is still loading.
+- Restore plays the resumed line's voice, with the `@voice` before that line, and so does a run that starts at a line, such as Test From Selected Step. The kept voice is a scene effect in the save, and restore starts it again at the resumed line.
+- A kept voice keeps playing across go-tos and nested scenarios. The end of the run stops everything.
+- `PauseVoice` and `ResumeVoice` pause both channels. The clip timer also stops while `AudioListener.pause` is set.
+- `WaitForLineVoiceAsync(ct)` completes when the line's clip has played, for a game's auto mode.
+- `PlayAsync(key, speakerId, ct)` plays a key on the line channel, for a backlog.
+- `SetSpeakerVolume(speakerId, volume)` sets a speaker's volume in memory, keyed by `CharacterProfile.Id`. Save it in the game's settings.
+- `LineVoiceStarted`, `LineVoiceFinished`, `KeptVoiceStarted`, `KeptVoiceFinished` and `ClipMissing` report each key.
+
+### Lip sync
+
+`SpeakingChanged(speakerId, speaking)` reports `true` when a line's voice starts and `false` when it ends or is stopped, once for every `true`. The player also calls `CharacterStage.SetSpeaking`, which calls `CharacterLook.SetSpeaking` on the shown character. `AnimatorCharacterLook` sets the Animator bool named in its Speaking Parameter field. Unvoiced lines and the kept channel raise nothing; call `CharacterStage.SetSpeaking` from game code for mouth movement on unvoiced lines.
+
+### Clips from Addressables
+
+Implement `IVoiceClipLoader` (`LoadAsync(key, ct)` returns null when there's no clip, `Release(key)`), pass it to `ScenarioVoicePlayer.SetClipLoader`, and turn on Clips Come From A Game Loader in the voice library. Validation and the tools then skip the clip lookups. A game whose loader is slow preloads a scenario's keys itself. `LoadAsync` may finish on any thread; the player continues on the main thread. The player calls `Release(key)` once for every `LoadAsync` call that returned a clip, also when the clip never played because the line was stopped or the run was cancelled during the load.
+
+### Validation
+
+| Code | Severity | Reported when |
+|---|---|---|
+| `SCN-VOICE-KEY-UNKNOWN` | Warning | A `@voice` key has no library entry. |
+| `SCN-VOICE-KEY-INVALID` | Error | A library key or `@voice` key uses other characters than the key characters. |
+| `SCN-VOICE-RESERVED-KEY` | Error | A library key is `none` or `stop`. |
+| `SCN-VOICE-DUPLICATE-KEY` | Error | Two library entries share a key, or two clips under Voice Folder share a file name. |
+| `SCN-VOICE-NO-LINE` | Warning | A `@voice` has no line to bind. |
+| `SCN-VOICE-STACKED` | Warning | Two `@voice` commands bind one line. |
+| `SCN-VOICE-FORM` | Warning | `keep` or `loop` on `none` or `stop`, or `loop:true` without `keep:true`. |
+| `SCN-VOICE-VOLUME` | Warning | `volume` is outside 0 to 1. The runtime clamps it. |
+| `SCN-VOICE-SCENARIO-NAME` | Error | A line without `@voice` uses an autovoice key, and the scenario ID can't be part of a key. |
+| `SCN-VOICE-LINE-NUMBER` | Warning | Autovoicing is on and a library key names a line of an existing scenario that isn't a dialogue line, or has a line number with leading zeros, such as `Act.01`, which autovoicing never builds. |
+| `SCN-VOICE-SCENARIO-UNKNOWN` | Warning | A library key reads as an autovoice key of a scenario that doesn't exist. |
+| `SCN-VOICE-TEXT-CHANGED` | Warning | A line plays a clip that was linked for other text or another speaker. |
+| `SCN-VOICE-LOAD-TYPE` | Warning | Linked clips don't use the Streaming load type. |
+
+`SCN-VOICE-LINE-NUMBER` and `SCN-VOICE-SCENARIO-UNKNOWN` skip keys that a `@voice` uses. With Clips Come From A Game Loader on, `SCN-VOICE-KEY-UNKNOWN`, `SCN-VOICE-LINE-NUMBER`, `SCN-VOICE-SCENARIO-UNKNOWN` and `SCN-VOICE-LOAD-TYPE` are skipped. Lines without a clip aren't diagnostics.
+
+### Tools
+
+- **Tools > Scenario Engine > Voice Over** scans every scenario and clip. Its tabs list missing clips and lines whose text changed, new clips not linked yet, clips nothing plays, and coverage per scenario and speaker. It plays clips, links them to keys with Undo, links every key to the one new clip with the same file name, remembers a line's current text, rebuilds the library from Voice Folder and reimports clips with the Streaming load type. Edits that read the scan's lines are refused once scenarios or clips changed after the scan, and while validation can't list every scenario or a scenario fails to parse; rescan first. Linking a clip to a key that already plays another clip asks before it replaces it.
+- **Export recording script (CSV)** in the Voice Over window writes `Character,Scenario,Line,Key,Status,Text` for the lines the current filters show that need recording: `New line` (with the suggested key), `No clip` and `Text changed`. It refuses a path inside `Assets`.
+- **Tools > Scenario Engine > Export Production Reports** writes `voice.csv`, with every dialogue line and kept voice, its key, voicing and status.
 
 ## Game commands
 
@@ -156,6 +249,8 @@ A save from a newer Scenario Engine release loads the same way against `OldestEn
 
 **Basic Dialogue** imports from the Package Manager window, under Samples. It has one scene with a UI Toolkit dialogue box, choices and a name field, a stage with one placeholder character, the text scenario `BasicDialogue.scn`, the asset scenarios `SampleStart` and `SampleEnding`, and `CommandTintBackground`, a command that reaches a scene service through `SampleCommandPreparer`.
 
+The sample's voice library has autovoicing on and three short tone clips under `Voice`. Two lines play their clip through `@voice`, one through autovoicing as `BasicDialogue.5`, one is `@voice none`, and `NAR` is a never-voiced speaker. The runner object has a `ScenarioVoicePlayer`, and the Main Camera has an `AudioListener`. To use the Voice Over window on the imported sample, set the library's Voice Folder to the imported sample's `Voice` folder.
+
 The sample scene plays from its own database. To open its scenarios in the Scenario Editor or Logic Preview, point the Configuration window's paths at the imported sample's `Scenarios` folder.
 
 ## Tests
@@ -166,7 +261,7 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
 "testables": [ "scenarioengine" ]
 ```
 
-`ScenarioEngine.Testing` has helpers for a game's own tests: `InlineScenario`, `CallbackCommand`, `PreviewSetupStopCommand`, `TestCharacterCasts`, `EmptyCommandPreparer` and `RecordingCharacterLook`. Reference it from a test assembly; it compiles only with `UNITY_INCLUDE_TESTS`.
+`ScenarioEngine.Testing` has helpers for a game's own tests: `InlineScenario`, `CallbackCommand`, `PreviewSetupStopCommand`, `TestCharacterCasts`, `EmptyCommandPreparer`, `RecordingCharacterLook` and `RecordingVoiceClipLoader`. Reference it from a test assembly; it compiles only with `UNITY_INCLUDE_TESTS`.
 
 ## Known limits
 
