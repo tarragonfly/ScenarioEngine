@@ -4,7 +4,8 @@
     "references": [
         "ScenarioEngine",
         "ScenarioEngine.Editor",
-        "UniTask"
+        "UniTask",
+        "TarragonFly.Analyzers.Scope"
     ],
     "includePlatforms": [
         "Editor"

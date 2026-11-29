@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Every assembly of the package and the Basic Dialogue sample references `TarragonFly.Analyzers.Scope`. In a project with Tarragon.Fly() Unity Analyzers installed, the analyzer runs on these assemblies. It reports findings in the package code when `analyze_paths` includes the package's folder, and in an imported sample with the default `analyze_paths`. A project without the analyzer compiles them with no warning about the reference.
 - Content line IDs, used for text without a `|#ID|` marker, hash only the text. The speaker isn't part of the hash, and each `{...}` placeholder is hashed as `{}`. Escaped `{{` braces stay literal.
 - Identical text in a scenario shares one content ID. Repeats no longer get `_2`, `_3` suffixes. Validation and `ScenarioTextIds.Validate` report duplicates for stable IDs only.
 - Content IDs are a 64-bit FNV-1a hash of the UTF-8 text, written as 16 lowercase hex digits after `~l.` (dialogue), `~c.` (choice label) or `~r.` (unavailable reason), for example `~l.af63dc4c8601ec8c`. They replace the SHA-256 IDs with `auto_line_`, `auto_choice_label_` and `auto_choice_reason_` prefixes.

@@ -1,0 +1,2 @@
+analyze_paths = Assets/, Packages/scenarioengine/
+test_assemblies = *.Tests, *.Test, *.Tests.*, *.Test.*, ScenarioEngine.Testing

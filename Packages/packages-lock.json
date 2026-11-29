@@ -7,6 +7,13 @@
       "dependencies": {},
       "hash": "a77a1b4a89824fb6df293099de3060daf2a432c1"
     },
+    "com.tarragonfly.analyzers": {
+      "version": "https://github.com/tarragonfly/com.tarragonfly.analyzers.git?path=Packages/com.tarragonfly.analyzers#main",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "bbd3067e6eeb1302282da9f5f009a0cc2c604f56"
+    },
     "com.unity.ext.nunit": {
       "version": "2.1.0",
       "depth": 1,
