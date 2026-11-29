@@ -186,9 +186,10 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
-        public async Task RestoreState_ReplaysEarlierSiblingAndMatchesRepeatedNestedInvocation()
+        public async Task RestoreState_ResumesTheRepeatedNestedInvocationWithoutRerunningEarlierCommands()
         {
             int childTailExecutions = 0;
+            int earlierSiblingRuns = 0;
             ScenarioRunner runner = NewRunner();
             InitRunnerWithCharacter(runner, "Speaker");
             ScenarioDatabase database = NewDatabaseFor(runner);
@@ -196,10 +197,10 @@ namespace ScenarioEngine.Tests
                 new CommandNestScenario { TargetScenarioId = "EarlierSibling" },
                 new CommandNestScenario { TargetScenarioId = "RepeatedChild" },
                 new CommandNestScenario { TargetScenarioId = "RepeatedChild" });
-            NewScenarioInDatabase(database, "EarlierSibling", new CallbackCommand(() => { }));
+            NewScenarioInDatabase(database, "EarlierSibling", new CallbackCommand(() => earlierSiblingRuns++));
             NewScenarioInDatabase(database, "RepeatedChild",
                 new CommandTextDialogue { SpeakerId = "Speaker", DialogueLine = "Line" },
-                new CallbackCommand(() => childTailExecutions++, ScenarioRestorePolicy.ReplayState));
+                new CallbackCommand(() => childTailExecutions++));
             TaskCompletionSource<bool> targetDialogueStarted = new TaskCompletionSource<bool>();
             TaskCompletionSource<bool> advanceTargetDialogue = new TaskCompletionSource<bool>();
             int dialogueCalls = 0;
@@ -227,7 +228,8 @@ namespace ScenarioEngine.Tests
             Assert.That(capture.State.CallStack[1].InvocationOrdinal, Is.EqualTo(1));
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed));
             Assert.That(dialogueCalls, Is.EqualTo(3));
-            Assert.That(childTailExecutions, Is.EqualTo(4));
+            Assert.That(childTailExecutions, Is.EqualTo(3));
+            Assert.That(earlierSiblingRuns, Is.EqualTo(1));
         }
 
         [Test]
@@ -403,49 +405,6 @@ namespace ScenarioEngine.Tests
             Assert.That((await runner.PlayScenarioAsync(new InlineScenario("Next", probe))).Status,
                 Is.EqualTo(ScenarioRunStatus.Completed));
             Assert.That(laterEffects, Is.EqualTo(1));
-        }
-
-        [Test]
-        public async Task Restore_NestedReplayFailureStopsBeforeTheSavedDialogue()
-        {
-            CallbackCommand failingReplay = null;
-            failingReplay = new CallbackCommand((activeRunner, _) =>
-            {
-                if (activeRunner.IsRestoring)
-                {
-                    failingReplay.HasError = true;
-                    failingReplay.ErrorMessage = "Nested replay resource failed.";
-                }
-
-                return UniTask.CompletedTask;
-            }, restorePolicy: ScenarioRestorePolicy.ReplayState);
-            ScenarioRunner runner = NewRunner();
-            InitRunnerWithCharacter(runner, "NAR");
-            ScenarioDatabase database = NewDatabaseFor(runner);
-            SoScenario root = NewScenarioInDatabase(database, "Root",
-                new CommandNestScenario { TargetScenarioId = "Child" },
-                new CommandTextDialogue { StableLineId = "checkpoint", SpeakerId = "NAR", DialogueLine = "Checkpoint" });
-            NewScenarioInDatabase(database, "Child", failingReplay);
-            TaskCompletionSource<bool> advance = new TaskCompletionSource<bool>();
-            int dialogueCalls = 0;
-            runner.OnDialogueRequested = async (_, _, _, _) =>
-            {
-                dialogueCalls++;
-                await advance.Task;
-            };
-            UniTask<ScenarioRunResult> firstRun = runner.PlayScenarioAsync(root);
-            ScenarioStateCaptureResult capture = await runner.CaptureStateAsync();
-            advance.SetResult(true);
-            Assert.That((await firstRun).Status, Is.EqualTo(ScenarioRunStatus.Completed));
-            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
-            LogAssert.Expect(LogType.Error, new Regex("Nested replay resource failed"));
-
-            ScenarioRunResult result = await runner.RestoreStateAsync(capture.State);
-
-            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Failed));
-            Assert.That(result.LastScenarioId, Is.EqualTo("Child"));
-            Assert.That(result.ExecutionMode, Is.EqualTo("restore"));
-            Assert.That(dialogueCalls, Is.EqualTo(1), "The failed replay must never reach the saved dialogue.");
         }
 
         [Test]

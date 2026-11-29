@@ -8,7 +8,6 @@ namespace ScenarioEngine
     [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Skip)]
     public class CommandDelay : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
         public float DelaySeconds = 1f;
 
         public override async UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct)

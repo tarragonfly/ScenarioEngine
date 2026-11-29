@@ -16,6 +16,9 @@ namespace ScenarioEngine
             return NestTargetAsync(scenarioRunner, ct);
         }
 
+        public override UniTask ResumeSavedNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct) =>
+            ResumeSavedBranchNestAsync(scenarioRunner, scenarioId, ct);
+
         public override string ToString() => "Nest Text Scenario Branch";
     }
 }

@@ -143,7 +143,6 @@ namespace ScenarioEngine.Editor.Tests
             [ScenarioKeywordAlias("count", Order = 2, Quote = true)] public int Count;
             [ScenarioKeywordAlias("amount", Order = 3, Quote = true)] public float Amount;
 
-            public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
             public override UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct) => UniTask.CompletedTask;
             public override UniTask ExecuteFastForwardAsync(ScenarioRunner scenarioRunner, CancellationToken ct) => UniTask.CompletedTask;
         }

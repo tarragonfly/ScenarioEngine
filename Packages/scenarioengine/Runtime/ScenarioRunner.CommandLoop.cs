@@ -6,10 +6,14 @@ using Cysharp.Threading.Tasks;
 
 namespace ScenarioEngine
 {
-    // Plays a scenario chain command by command, including nested scenarios and restore replay.
     public partial class ScenarioRunner
     {
-        // Core execution.
+        private enum SavedFrameStep
+        {
+            None,
+            ResumeCommand,
+            NestSavedScenario,
+        }
 
         private async UniTask RunScenarioChainAsync(IScenario initial, CancellationToken ct,
             Queue<ScenarioFrame> restorePath = null, int initialStartIndex = 0)
@@ -37,7 +41,6 @@ namespace ScenarioEngine
 
                 if (_pendingGoToScenarioId == null)
                 {
-                    // Scenario finished naturally with no redirect
                     break;
                 }
 
@@ -46,11 +49,6 @@ namespace ScenarioEngine
             }
         }
 
-        /// <summary>
-        /// Consumes the pending GoTo request and returns the next scenario in the chain.
-        /// Returns null when the chain must stop: preview setup redirects away from the
-        /// selection, the transition limit is hit, or the target is circular or missing.
-        /// </summary>
         private IScenario TakePendingGoToScenario(IScenario current, IScenario initial, HashSet<string> visitedIds)
         {
             if (IsPreviewSetup)
@@ -85,7 +83,6 @@ namespace ScenarioEngine
             return next;
         }
 
-        /// <summary>Mode label for failures reported between commands: restore or fast-forward replay, otherwise normal play.</summary>
         private string ExecutionModeForGoToFailure()
         {
             if (IsRestoring) return "restore";
@@ -104,28 +101,24 @@ namespace ScenarioEngine
 
             int startIndex = initialStartIndex;
             int invocationOrdinal;
+            SavedFrameStep savedFrameStep = SavedFrameStep.None;
             if (isRestoringThisLevel)
             {
-                if (!TryTakeSavedFrame(scenario, restorePath, out startIndex)) return;
-                invocationOrdinal = GetLastInvocationOrdinal(scenario.ScenarioId);
+                if (!TryTakeSavedFrame(scenario, restorePath, out startIndex, out invocationOrdinal)) return;
+                savedFrameStep = restorePath.Count == 0 ? SavedFrameStep.ResumeCommand : SavedFrameStep.NestSavedScenario;
             }
             else invocationOrdinal = GetNextInvocationOrdinal(scenario.ScenarioId);
 
             ScenarioFrame frame = new ScenarioFrame
             {
                 ScenarioId = scenario.ScenarioId,
-                CommandIndex = isRestoringThisLevel ? 0 : startIndex,
+                CommandIndex = startIndex,
                 InvocationOrdinal = invocationOrdinal,
             };
             _currentStack.Add(frame);
             _currentScenarioInstances.Add(scenario);
-            bool started = false;
-            bool resumesAtStartIndex = isRestoringThisLevel && restorePath.Count == 0;
             try
             {
-                if (isRestoringThisLevel && !await ReplayCommandsBeforeSavedFrameAsync(scenario, frame, startIndex, ct)) return;
-
-                started = true;
                 InvokeSafely(OnScenarioStart, scenario.ScenarioId, "scenario start");
                 RecordTrace(ScenarioTraceEventKind.ScenarioStarted, scenario.ScenarioId, startIndex,
                     $"Scenario '{scenario.ScenarioId}' started.");
@@ -133,7 +126,8 @@ namespace ScenarioEngine
                 {
                     frame.CommandIndex = i;
                     _lastCommandIndex = i;
-                    if (!await ExecuteScenarioStepAsync(scenario, i, resumesAtStartIndex && i == startIndex, ct)) return;
+                    SavedFrameStep step = i == startIndex ? savedFrameStep : SavedFrameStep.None;
+                    if (!await ExecuteScenarioStepAsync(scenario, i, step, restorePath, ct)) return;
                 }
             }
             finally
@@ -144,17 +138,13 @@ namespace ScenarioEngine
                     _currentScenarioInstances.RemoveAt(_currentScenarioInstances.Count - 1);
                 }
 
-                if (started)
-                {
-                    InvokeSafely(OnScenarioEnd, scenario.ScenarioId, "scenario end");
-                    if (LastFailure == null)
-                        RecordTrace(ScenarioTraceEventKind.ScenarioCompleted, scenario.ScenarioId, startIndex,
-                            $"Scenario '{scenario.ScenarioId}' completed.");
-                }
+                InvokeSafely(OnScenarioEnd, scenario.ScenarioId, "scenario end");
+                if (LastFailure == null)
+                    RecordTrace(ScenarioTraceEventKind.ScenarioCompleted, scenario.ScenarioId, startIndex,
+                        $"Scenario '{scenario.ScenarioId}' completed.");
             }
         }
 
-        /// <summary>Null command lists and broken text IDs stop the scenario before any command runs.</summary>
         private bool ValidateCommandsBeforeRun(IScenario scenario)
         {
             if (scenario.Commands == null)
@@ -173,7 +163,6 @@ namespace ScenarioEngine
             return true;
         }
 
-        /// <summary>Clear any stale error state from a previous run.</summary>
         private static void ClearCommandErrors(IScenario scenario)
         {
             foreach (CommandBase cmd in scenario.Commands)
@@ -185,62 +174,21 @@ namespace ScenarioEngine
             }
         }
 
-        private bool TryTakeSavedFrame(IScenario scenario, Queue<ScenarioFrame> restorePath, out int startIndex)
+        private bool TryTakeSavedFrame(IScenario scenario, Queue<ScenarioFrame> restorePath, out int startIndex,
+            out int invocationOrdinal)
         {
-            ScenarioFrame targetFrame = restorePath.Dequeue();
-            startIndex = targetFrame.CommandIndex;
-            int expectedInvocationOrdinal = GetNextInvocationOrdinal(scenario.ScenarioId);
-            if (targetFrame.InvocationOrdinal != expectedInvocationOrdinal)
-            {
-                ReportFailure(scenario.ScenarioId, startIndex, null, "restore",
-                    $"Saved invocation {targetFrame.InvocationOrdinal} does not match reconstructed invocation {expectedInvocationOrdinal}.");
-                return false;
-            }
+            ScenarioFrame savedFrame = restorePath.Dequeue();
+            startIndex = savedFrame.CommandIndex;
+            invocationOrdinal = savedFrame.InvocationOrdinal;
+            if (startIndex >= 0 && startIndex < scenario.Commands.Count) return true;
 
-            if (startIndex < 0 || startIndex > scenario.Commands.Count)
-            {
-                ReportFailure(scenario.ScenarioId, startIndex, null, "restore",
-                    $"Saved command index {startIndex} is outside this scenario's command range.");
-                return false;
-            }
-
-            return true;
+            ReportFailure(scenario.ScenarioId, startIndex, null, "restore",
+                $"Saved command index {startIndex} is outside this scenario's command range.");
+            return false;
         }
 
-        private async UniTask<bool> ReplayCommandsBeforeSavedFrameAsync(IScenario scenario, ScenarioFrame frame, int startIndex,
-            CancellationToken ct)
-        {
-            for (int i = 0; i < startIndex; i++)
-            {
-                CommandBase restoredCommand = scenario.Commands[i];
-                if (restoredCommand == null)
-                {
-                    ReportFailure(scenario.ScenarioId, i, null, "restore", "Saved path includes a null command.");
-                    return false;
-                }
-
-                frame.CommandIndex = i;
-                SetCommandContext(scenario, i, restoredCommand);
-                await ExecuteCommandAsync(scenario, i, restoredCommand, "restore", ct);
-                ct.ThrowIfCancellationRequested();
-                if (LastFailure != null) return false;
-                if (restoredCommand.HasError)
-                {
-                    ReportFailure(scenario.ScenarioId, i, restoredCommand, "restore", restoredCommand.ErrorMessage);
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// Plays one command of the scenario: picks the execution mode, raises command events
-        /// and traces, and reports failures. Returns false when this scenario level must stop
-        /// (failure, blocked preview setup or a pending GoTo).
-        /// </summary>
-        private async UniTask<bool> ExecuteScenarioStepAsync(IScenario scenario, int commandIndex, bool isRestoreBoundary,
-            CancellationToken ct)
+        private async UniTask<bool> ExecuteScenarioStepAsync(IScenario scenario, int commandIndex, SavedFrameStep savedFrameStep,
+            Queue<ScenarioFrame> restorePath, CancellationToken ct)
         {
             CommandBase command = scenario.Commands[commandIndex];
             if (command == null)
@@ -255,13 +203,11 @@ namespace ScenarioEngine
             if (!IsPreviewSetup) InvokeSafely(OnBeforeCommandExecute, scenario.ScenarioId, commandIndex, command, "before-command");
             RecordTrace(ScenarioTraceEventKind.CommandStarted, scenario.ScenarioId, commandIndex, command.ToString());
             ct.ThrowIfCancellationRequested();
-            string executionMode = NextCommandExecutionMode(isRestoreBoundary);
+            string executionMode = NextCommandExecutionMode(savedFrameStep);
             if (_activeResult != null) _activeResult.ExecutionMode = executionMode;
-            await ExecuteCommandAsync(scenario, commandIndex, command, executionMode, ct);
-            if (isRestoreBoundary) IsRestoring = false;
+            await ExecuteCommandAsync(scenario, commandIndex, command, executionMode, restorePath, ct);
+            if (savedFrameStep == SavedFrameStep.ResumeCommand) IsRestoring = false;
             ct.ThrowIfCancellationRequested();
-            // A nested command can fail without throwing or setting its caller's error.
-            // Stop at this shared boundary before parent callbacks or later effects run.
             if (LastFailure != null || _previewSetupBlockReason != null) return false;
 
             if (executionMode != "preview-setup") InvokeSafely(OnAfterCommandExecute, scenario.ScenarioId, commandIndex, command, "after-command");
@@ -273,25 +219,18 @@ namespace ScenarioEngine
             }
             RecordTrace(ScenarioTraceEventKind.CommandCompleted, scenario.ScenarioId, commandIndex, command.ToString());
             ct.ThrowIfCancellationRequested();
-
-            // A GoTo was requested - unwind the entire call stack cooperatively
             return _pendingGoToScenarioId == null;
         }
 
-        /// <summary>Mode the next command executes in; the restore boundary command resumes live play.</summary>
-        private string NextCommandExecutionMode(bool isRestoreBoundary)
+        private string NextCommandExecutionMode(SavedFrameStep savedFrameStep)
         {
-            if (IsRestoring) return isRestoreBoundary ? "resume" : "restore";
+            if (savedFrameStep == SavedFrameStep.ResumeCommand) return "resume";
+            if (savedFrameStep == SavedFrameStep.NestSavedScenario) return "restore";
             if (IsPreviewSetup) return "preview-setup";
             if (IsFastForwarding) return "fast-forward";
             return "normal";
         }
 
-        /// <summary>
-        /// During Replay Setup To Selection, ends setup replay once the selected command in the
-        /// preview root is reached, so it plays normally from there. Returns false after blocking
-        /// the preview because stored setup decisions were left unused.
-        /// </summary>
         private bool TryEndSetupReplayAtSelection(IScenario scenario, int commandIndex)
         {
             if (!IsPreviewSetup || !ReferenceEquals(scenario, _previewRootScenario) || commandIndex != _runOptions.StartCommandIndex)
@@ -310,12 +249,26 @@ namespace ScenarioEngine
             return true;
         }
 
-        /// <summary>
-        /// Executes a nested scenario from within a command.
-        /// The parent scenario is paused until the nested one finishes.
-        /// During a restore pass the active restore queue is forwarded so the nested
-        /// scenario jumps to its saved command index rather than replaying from 0.
-        /// </summary>
+        private async UniTask ResumeSavedNestAsync(CommandBase command, Queue<ScenarioFrame> restorePath, CancellationToken ct)
+        {
+            string savedScenarioId = restorePath.Peek().ScenarioId;
+            bool resumedSavedScenario;
+            _savedChildFrames = restorePath;
+            _savedChildStackDepth = _currentStack.Count;
+            try
+            {
+                await command.ResumeSavedNestAsync(this, savedScenarioId, ct);
+            }
+            finally
+            {
+                resumedSavedScenario = _savedChildFrames == null;
+                _savedChildFrames = null;
+            }
+
+            if (!resumedSavedScenario && LastFailure == null && !command.HasError)
+                command.MarkFailed($"{command.GetType().Name}: ResumeSavedNestAsync did not nest the saved scenario '{savedScenarioId}'.");
+        }
+
         public UniTask ExecuteNestedScenarioAsync(IScenario scenario, CancellationToken ct)
         {
             if (scenario == null)
@@ -344,20 +297,27 @@ namespace ScenarioEngine
                 }
             }
 
-            Queue<ScenarioFrame> nestedRestorePath = null;
-            if (IsRestoring && _activeRestorePath != null && _activeRestorePath.Count > 0)
+            Queue<ScenarioFrame> restorePath = null;
+            if (_savedChildFrames != null && _currentStack.Count == _savedChildStackDepth)
             {
-                ScenarioFrame nextFrame = _activeRestorePath.Peek();
-                _scenarioInvocationOrdinals.TryGetValue(scenario.ScenarioId, out int invocationOrdinal);
-                if (string.Equals(nextFrame.ScenarioId, scenario.ScenarioId, StringComparison.Ordinal) &&
-                    nextFrame.InvocationOrdinal == invocationOrdinal)
-                    nestedRestorePath = _activeRestorePath;
+                string savedScenarioId = _savedChildFrames.Peek().ScenarioId;
+                if (!string.Equals(savedScenarioId, scenario.ScenarioId, StringComparison.Ordinal))
+                {
+                    ReportFailure(scenario.ScenarioId, -1, null, "restore",
+                        $"The saved scenario '{savedScenarioId}' had to be resumed here, but '{scenario.ScenarioId}' was nested instead.");
+                    StopScenario();
+                    return UniTask.CompletedTask;
+                }
+
+                restorePath = _savedChildFrames;
+                _savedChildFrames = null;
             }
-            return RunScenarioCommandsAsync(scenario, nestedRestorePath, ct);
+
+            return RunScenarioCommandsAsync(scenario, restorePath, ct);
         }
 
         private async UniTask ExecuteCommandAsync(IScenario scenario, int commandIndex, CommandBase command,
-            string executionMode, CancellationToken ct)
+            string executionMode, Queue<ScenarioFrame> restorePath, CancellationToken ct)
         {
             _commandPreparer?.PrepareCommand(command);
             try
@@ -365,15 +325,12 @@ namespace ScenarioEngine
                 if (executionMode == "preview-setup")
                     await ExecutePreviewSetupCommandAsync(scenario, commandIndex, command, ct);
                 else if (executionMode == "restore")
-                    await command.ExecuteStateRestoreAsync(this, ct);
-                else if (executionMode == "resume")
+                    await ResumeSavedNestAsync(command, restorePath, ct);
+                else if (executionMode == "resume" && command is CommandChoice choice && _savedPickedChoiceTargetId != null)
                 {
-                    if (command is CommandChoice && HasRestoredDecision(command))
-                        await command.ExecuteStateRestoreAsync(this, ct);
-                    else if (command is CommandTextDialogue || command is CommandChoice)
-                        await command.ExecuteAsync(this, ct);
-                    else
-                        await command.ExecuteStateRestoreAsync(this, ct);
+                    string savedPick = _savedPickedChoiceTargetId;
+                    _savedPickedChoiceTargetId = null;
+                    choice.GoToSavedPick(this, savedPick);
                 }
                 else if (executionMode == "fast-forward")
                     await command.ExecuteFastForwardAsync(this, ct);
@@ -406,14 +363,9 @@ namespace ScenarioEngine
 
         private int GetNextInvocationOrdinal(string scenarioId)
         {
-            _scenarioInvocationOrdinals.TryGetValue(scenarioId, out int ordinal);
-            _scenarioInvocationOrdinals[scenarioId] = ordinal + 1;
+            _scenarioInvocationCounts.TryGetValue(scenarioId, out int ordinal);
+            _scenarioInvocationCounts[scenarioId] = ordinal + 1;
             return ordinal;
-        }
-
-        private int GetLastInvocationOrdinal(string scenarioId)
-        {
-            return _scenarioInvocationOrdinals.TryGetValue(scenarioId, out int count) ? count - 1 : 0;
         }
 
         private int GetCurrentInvocationOrdinal(string scenarioId)

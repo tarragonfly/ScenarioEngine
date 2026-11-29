@@ -7,6 +7,8 @@ using Cysharp.Threading.Tasks;
 
 using UnityEngine;
 
+using Object = UnityEngine.Object;
+
 namespace ScenarioEngine
 {
     public partial class ScenarioRunner : MonoBehaviour
@@ -79,6 +81,10 @@ namespace ScenarioEngine
         private bool _isDestroyed;
         private CommandBase _checkpointCommand;
         private ScenarioCommandPhase _checkpointPhase;
+        private string _checkpointPickedTargetId;
+        private string _savedPickedChoiceTargetId;
+        private Queue<ScenarioFrame> _savedChildFrames;
+        private int _savedChildStackDepth;
 
         // NOTE: This behaves as a LIFO stack where the end of the list is treated as the top.
         // We intentionally use List<ScenarioFrame> instead of Stack<ScenarioFrame> because other
@@ -95,8 +101,9 @@ namespace ScenarioEngine
         public ScenarioPreviewChoice PendingPreviewChoice { get; private set; }
         private readonly List<ScenarioTraceEvent> _traceHistory = new List<ScenarioTraceEvent>();
         private readonly List<ScenarioDecision> _decisionHistory = new List<ScenarioDecision>();
-        private readonly Dictionary<string, int> _restoreDecisionVisits = new Dictionary<string, int>(StringComparer.Ordinal);
-        private readonly Dictionary<string, int> _scenarioInvocationOrdinals = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _scenarioInvocationCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly List<SavedSceneEffect> _sceneEffects = new List<SavedSceneEffect>();
+        private long _sceneEffectWriteCount;
         private string _runId;
         private int _traceSequence;
 
@@ -172,18 +179,7 @@ namespace ScenarioEngine
 
         public bool IsFastForwarding { get; private set; }
 
-        /// <summary>
-        /// True while a <see cref="RestoreStateAsync"/> replay is in progress.
-        /// During this window commands use <see cref="CommandBase.ExecuteStateRestoreAsync"/>
-        /// instead of <see cref="CommandBase.ExecuteFastForwardAsync"/>, which lets stateful
-        /// commands (e.g. SetVariable) no-op while visual/world commands still replay.
-        /// Distinct from <see cref="IsFastForwarding"/> which is player-initiated skip.
-        /// </summary>
         public bool IsRestoring { get; private set; }
-
-        // Held during a restore pass so ExecuteNestedScenarioAsync can forward remaining
-        // frames into nested scenarios rather than replaying them from index 0.
-        private Queue<ScenarioFrame> _activeRestorePath;
 
         // Per-command events.
 
@@ -457,48 +453,52 @@ namespace ScenarioEngine
                 $"Branch {(result ? "true" : "false")} selected -> '{targetId}'.");
         }
 
-        public bool TryGetRestoredDecision(CommandBase command, out ScenarioDecision decision)
+        public void RecordSceneEffect(CommandBase command, string key, string data, string baselineData, Object target = null)
         {
-            decision = null;
-            if (!IsRestoring || command == null) return false;
-            string visitKey = command.OwnerScenarioId + "\n" + command.CommandIndex;
-            _restoreDecisionVisits.TryGetValue(visitKey, out int visitOrdinal);
-            _restoreDecisionVisits[visitKey] = visitOrdinal + 1;
-            for (int decisionIndex = 0; decisionIndex < _decisionHistory.Count; decisionIndex++)
+            if (command == null) throw new ArgumentNullException(nameof(command));
+            if (!OverridesCommandMethod(command.GetType(), nameof(CommandBase.ApplySavedSceneEffectAsync)))
+                throw new InvalidOperationException($"{command.GetType().Name} records a scene effect but does not override ApplySavedSceneEffectAsync.");
+            string commandTypeName = SceneEffectTypeName(command.GetType());
+            string effectKey = key ?? string.Empty;
+            SavedSceneEffect earlier = _sceneEffects.Find(effect => effect.CommandTypeName == commandTypeName && effect.Key == effectKey);
+            long firstWrite = ++_sceneEffectWriteCount;
+            if (earlier != null)
             {
-                ScenarioDecision candidate = _decisionHistory[decisionIndex];
-                if (string.Equals(candidate.ScenarioId, command.OwnerScenarioId, StringComparison.Ordinal) &&
-                    candidate.CommandIndex == command.CommandIndex && candidate.VisitOrdinal == visitOrdinal &&
-                    candidate.InvocationOrdinal == GetCurrentInvocationOrdinal(command.OwnerScenarioId))
+                bool isSameTarget = !earlier.TracksTarget || earlier.Target == target;
+                if (isSameTarget)
                 {
-                    decision = candidate;
-                    if (command is not CommandChoice choice || choice.Choices == null ||
-                        candidate.SelectedIndex < 0 || candidate.SelectedIndex >= choice.Choices.Count)
-                        return false;
-
-                    ChoiceEntry source = choice.Choices[candidate.SelectedIndex];
-                    return source != null && IsSameChoiceId(source.ChoiceId, candidate.ChoiceId) &&
-                           string.Equals(source.ResolvedTargetId, candidate.TargetScenarioId, StringComparison.Ordinal);
+                    baselineData = earlier.BaselineData;
+                    firstWrite = earlier.FirstWrite;
                 }
+
+                _sceneEffects.Remove(earlier);
             }
 
-            return false;
-        }
-
-        private bool HasRestoredDecision(CommandBase command)
-        {
-            string visitKey = command.OwnerScenarioId + "\n" + command.CommandIndex;
-            _restoreDecisionVisits.TryGetValue(visitKey, out int visitOrdinal);
-            for (int decisionIndex = 0; decisionIndex < _decisionHistory.Count; decisionIndex++)
+            _sceneEffects.Add(new SavedSceneEffect
             {
-                ScenarioDecision candidate = _decisionHistory[decisionIndex];
-                if (string.Equals(candidate.ScenarioId, command.OwnerScenarioId, StringComparison.Ordinal) &&
-                    candidate.CommandIndex == command.CommandIndex && candidate.VisitOrdinal == visitOrdinal &&
-                    candidate.InvocationOrdinal == GetCurrentInvocationOrdinal(command.OwnerScenarioId))
-                    return true;
-            }
-            return false;
+                CommandTypeName = commandTypeName,
+                Key = effectKey,
+                Data = data,
+                BaselineData = baselineData,
+                FirstWrite = firstWrite,
+                Target = target,
+                TracksTarget = target != null,
+            });
         }
+
+        public void ReportSceneEffectApplied(CommandBase command, string key, Object target)
+        {
+            if (command == null) throw new ArgumentNullException(nameof(command));
+            string commandTypeName = SceneEffectTypeName(command.GetType());
+            SavedSceneEffect effect = _sceneEffects.Find(live => live.CommandTypeName == commandTypeName && live.Key == (key ?? string.Empty));
+            if (effect == null) return;
+            effect.ChangedScene = true;
+            effect.Target = target;
+            effect.TracksTarget = target != null;
+        }
+
+        private static string SceneEffectTypeName(Type commandType) =>
+            commandType.FullName + ", " + commandType.Assembly.GetName().Name;
 
         private void OnDestroy()
         {

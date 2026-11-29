@@ -561,8 +561,6 @@ namespace ScenarioEngine.Editor
                     continue;
                 }
 
-                if (command.RestorePolicy == ScenarioRestorePolicy.Undefined)
-                    pass.Report("SCN-RESTORE-POLICY", $"{command.GetType().Name} has no explicit restore policy.");
                 ValidateCommand(pass, command);
                 ScenarioBuildValidator.ValidateProjectCommandValues(command, pass.AssetPath, pass.Line, pass.Index, pass.Result);
                 if (validateProjectResources) ScenarioBuildValidator.ValidateProjectCommandResources(command, pass.AssetPath, pass.Line, pass.Index, pass.Result);

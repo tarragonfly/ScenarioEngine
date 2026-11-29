@@ -16,7 +16,6 @@ namespace ScenarioEngine
     [ScenarioKeyword("hidechar")]
     public class CommandHideCharacter : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
 
         [ScenarioKeywordAlias("character", Order = 0, Required = true)]
 #if UNITY_EDITOR

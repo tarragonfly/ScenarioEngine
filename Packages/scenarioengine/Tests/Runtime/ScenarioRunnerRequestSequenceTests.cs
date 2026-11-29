@@ -473,7 +473,7 @@ namespace ScenarioEngine.Tests
 
         private CallbackCommand CommandThatRecordsBrokenRules()
         {
-            return new CallbackCommand(RecordRulesBrokenAtCommandStartAsync, restorePolicy: ScenarioRestorePolicy.ReplayState);
+            return new CallbackCommand(RecordRulesBrokenAtCommandStartAsync);
         }
 
         private static CommandTextDialogue Dialogue(string line)

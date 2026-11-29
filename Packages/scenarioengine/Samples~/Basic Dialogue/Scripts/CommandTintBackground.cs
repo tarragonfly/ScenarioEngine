@@ -3,6 +3,10 @@ using System.Threading;
 
 using Cysharp.Threading.Tasks;
 
+using UnityEngine;
+
+using Object = UnityEngine.Object;
+
 namespace ScenarioEngine.Samples.BasicDialogue
 {
     [Serializable]
@@ -15,8 +19,6 @@ namespace ScenarioEngine.Samples.BasicDialogue
         public string Color;
 
         [NonSerialized] private BackgroundTint _background;
-
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.ReplayState;
 
         public void UseBackground(BackgroundTint background) => _background = background;
 
@@ -34,7 +36,32 @@ namespace ScenarioEngine.Samples.BasicDialogue
                 return UniTask.CompletedTask;
             }
 
+            string colorBefore = _background.ColorHtml;
             if (!_background.TrySetColor(colorName)) Fail($"'{colorName}' is not a color name or #RRGGBB value.");
+            else scenarioRunner.RecordSceneEffect(this, "background", colorName, colorBefore);
+            return UniTask.CompletedTask;
+        }
+
+        public override string FindSavedSceneEffectProblem(ScenarioRunner scenarioRunner, string key, string data,
+            Object recordedTarget)
+        {
+            if (_background == null) return "no Background Tint was handed over.";
+            if (!_background.HasCamera) return "the Background Tint has no camera.";
+            return ColorUtility.TryParseHtmlString(data, out _) ? null : $"'{data}' is not a color name or #RRGGBB value.";
+        }
+
+        public override UniTask ApplySavedSceneEffectAsync(ScenarioRunner scenarioRunner, string key, string data,
+            CancellationToken ct)
+        {
+            string problem = FindSavedSceneEffectProblem(scenarioRunner, key, data, null);
+            if (problem != null)
+            {
+                MarkFailed(problem);
+                return UniTask.CompletedTask;
+            }
+
+            _background.TrySetColor(data);
+            scenarioRunner.ReportSceneEffectApplied(this, key, null);
             return UniTask.CompletedTask;
         }
 

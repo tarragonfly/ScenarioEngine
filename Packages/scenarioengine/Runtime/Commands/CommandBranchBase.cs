@@ -7,15 +7,9 @@ using ScenarioEngine.Inspector;
 
 namespace ScenarioEngine
 {
-    /// <summary>
-    /// A condition with a scenario to go to for each outcome. Subclasses say whether the targets are SoScenario
-    /// assets or text scenarios, and whether the target replaces the current scenario or runs nested inside it.
-    /// The field order is part of the content hash and of saved assets, so it stays as it is.
-    /// </summary>
     [Serializable]
     public abstract class CommandBranchBase : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.FlowControl;
 #if UNITY_EDITOR
         [Dropdown(nameof(AvailableTargetIds))]
 #endif
@@ -28,8 +22,14 @@ namespace ScenarioEngine
 
         public ConditionGroup Condition = new ConditionGroup();
 
-        /// <summary>True when the targets are SoScenario assets; text scenarios otherwise.</summary>
         public abstract bool TargetsSoScenarios { get; }
+
+        protected bool IsBranchTarget(string scenarioId)
+        {
+            return !string.IsNullOrEmpty(scenarioId) &&
+                   (string.Equals(scenarioId, ScenarioIdIfTrue, StringComparison.Ordinal) ||
+                    string.Equals(scenarioId, ScenarioIdIfFalse, StringComparison.Ordinal));
+        }
 
 #if UNITY_EDITOR
         protected IEnumerable<DropdownChoice> AvailableTargetIds()
@@ -38,7 +38,6 @@ namespace ScenarioEngine
         }
 #endif
 
-        /// <summary>Evaluates the condition, tells the runner which way it went and hands back the chosen scenario ID. False when the condition itself failed.</summary>
         protected bool TryPickTarget(ScenarioRunner scenarioRunner, out string targetId, out bool result)
         {
             result = scenarioRunner.EvaluateCondition(Condition, this).Result;
@@ -49,7 +48,6 @@ namespace ScenarioEngine
             return true;
         }
 
-        /// <summary>Jumps to the chosen scenario in place of the current one. An empty or unknown target fails the command.</summary>
         protected void GoToTarget(ScenarioRunner scenarioRunner)
         {
             if (!TryPickTarget(scenarioRunner, out string targetId, out bool result)) return;
@@ -57,10 +55,21 @@ namespace ScenarioEngine
             else if (!scenarioRunner.RequestGoToScenario(targetId, this)) Fail($"target scenario '{targetId}' was not found.");
         }
 
-        /// <summary>Runs the chosen scenario nested inside the current one. An empty target does nothing; an unknown one fails the command.</summary>
         protected async UniTask NestTargetAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
         {
             if (!TryPickTarget(scenarioRunner, out string targetId, out _) || string.IsNullOrEmpty(targetId)) return;
+            await NestScenarioAsync(scenarioRunner, targetId, ct);
+        }
+
+        protected UniTask ResumeSavedBranchNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct)
+        {
+            if (IsBranchTarget(scenarioId)) return NestScenarioAsync(scenarioRunner, scenarioId, ct);
+            FailSavedNestNotATarget(scenarioId);
+            return UniTask.CompletedTask;
+        }
+
+        private async UniTask NestScenarioAsync(ScenarioRunner scenarioRunner, string targetId, CancellationToken ct)
+        {
             IScenario scenario = TargetsSoScenarios
                 ? (IScenario)scenarioRunner.Database.GetSoScenario(targetId, this)
                 : scenarioRunner.Database.GetTextScenario(targetId, this);

@@ -135,8 +135,6 @@ namespace ScenarioEngine.Editor.Tests
         [ScenarioKeywordAlias("target", Order = 0)]
         public string Target;
 
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
-
         public override UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct) => UniTask.CompletedTask;
     }
 }

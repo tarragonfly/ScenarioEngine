@@ -13,7 +13,6 @@ namespace ScenarioEngine
     [ScenarioKeyword("input")]
     public class CommandTextInput : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
 
         [ScenarioKeywordAlias("variable", Order = 0, Required = true)]
         [Tooltip("String variable that gets the text the player types, for example MCName.")]

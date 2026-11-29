@@ -15,7 +15,6 @@ namespace ScenarioEngine
     [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Skip)]
     public class CommandTextDialogue : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
         [FormerlySerializedAs("SpeakerName")]
         [Label("Speaker")]
 #if UNITY_EDITOR
@@ -121,11 +120,6 @@ namespace ScenarioEngine
                 await scenarioRunner.OnDialogueRequested.Invoke(speaker, shownName, shownLine, ct);
             }
             else if (!scenarioRunner.AllowHeadlessFallback) Fail("Dialogue UI is unavailable during fast-forward.");
-        }
-
-        public override UniTask ExecuteStateRestoreAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
-        {
-            return UniTask.CompletedTask;
         }
 
         public override string ToString()

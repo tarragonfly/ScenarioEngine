@@ -2,7 +2,8 @@
     "name": "ScenarioEngine",
     "rootNamespace": "ScenarioEngine",
     "references": [
-        "UniTask"
+        "UniTask",
+        "TarragonFly.Analyzers.Scope"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

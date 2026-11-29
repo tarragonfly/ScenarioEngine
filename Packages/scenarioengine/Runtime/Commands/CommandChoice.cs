@@ -129,7 +129,6 @@ public enum ScenarioTargetType { SoScenario, TextScenario }
 [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.RequireDecision)]
 public class CommandChoice : CommandBase
 {
-    public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
 #if UNITY_EDITOR
     [ErrorIf(nameof(HasDuplicateChoiceIds), "One or more Choice IDs are duplicated.")]
 #endif
@@ -207,7 +206,7 @@ public class CommandChoice : CommandBase
             return;
         }
 
-        scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Completed);
+        scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Completed, targetId);
         try
         {
             scenarioRunner.NotifyChoiceMade(this, chosen, resolved.SourceIndex);
@@ -255,19 +254,38 @@ public class CommandChoice : CommandBase
         return Mathf.Clamp(selectedIndex, 0, visibleChoices.Count - 1);
     }
 
-    public override UniTask ExecuteStateRestoreAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
+    public override UniTask ResumeSavedNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct)
     {
-        bool hasDecision = scenarioRunner.TryGetRestoredDecision(this, out ScenarioDecision decision);
-        if (NestsTarget)
+        ChoiceEntry option = NestsTarget ? FindOptionLeadingTo(scenarioId) : null;
+        if (option == null)
         {
-            if (hasDecision) return PlayTargetNestedAsync(scenarioRunner, decision.TargetScenarioId, ct);
-            Fail("the save has no matching decision for this nested choice.");
+            FailSavedNestNotATarget(scenarioId);
             return UniTask.CompletedTask;
         }
 
-        if (!hasDecision) return UniTask.CompletedTask;
-        if (!scenarioRunner.RequestGoToScenario(decision.TargetScenarioId, this)) Fail($"restored target scenario '{decision.TargetScenarioId}' was not found.");
+        ScenarioDatabase database = scenarioRunner.Database;
+        IScenario target = database == null ? null
+            : option.TargetType == ScenarioTargetType.SoScenario ? (IScenario)database.GetSoScenario(scenarioId, this)
+            : database.GetTextScenario(scenarioId, this);
+        if (target != null) return scenarioRunner.ExecuteNestedScenarioAsync(target, ct);
+        if (!HasError) Fail($"target scenario '{scenarioId}' was not found.");
         return UniTask.CompletedTask;
+    }
+
+    internal void GoToSavedPick(ScenarioRunner scenarioRunner, string targetId)
+    {
+        if (NestsTarget || FindOptionLeadingTo(targetId) == null)
+            Fail($"the saved pick '{targetId}' is no longer an option of this choice.");
+        else if (!scenarioRunner.RequestGoToScenario(targetId, this))
+            Fail($"saved target scenario '{targetId}' was not found.");
+    }
+
+    private ChoiceEntry FindOptionLeadingTo(string scenarioId)
+    {
+        if (Choices == null || string.IsNullOrEmpty(scenarioId)) return null;
+        foreach (ChoiceEntry entry in Choices)
+            if (entry != null && string.Equals(entry.ResolvedTargetId, scenarioId, StringComparison.Ordinal)) return entry;
+        return null;
     }
 
     public override string ToString() => $"Choice ({Choices?.Count ?? 0} options)";

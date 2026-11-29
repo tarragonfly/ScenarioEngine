@@ -6,7 +6,8 @@
         "ScenarioEngine",
         "UniTask",
         "Unity.UI.TestFramework.Runtime",
-        "ScenarioEngine.Testing"
+        "ScenarioEngine.Testing",
+        "TarragonFly.Analyzers.Scope"
     ],
     "includePlatforms": [
         "Editor"

@@ -276,8 +276,16 @@ namespace ScenarioEngine
 
         private static void DestroyCharacterObject(GameObject instance)
         {
-            if (Application.isPlaying) Destroy(instance);
-            else DestroyImmediate(instance);
+            if (!Application.isPlaying)
+            {
+                DestroyImmediate(instance);
+                return;
+            }
+
+            instance.SetActive(false);
+            instance.transform.SetParent(null, false);
+            instance.name += " (removed)";
+            Destroy(instance);
         }
     }
 }

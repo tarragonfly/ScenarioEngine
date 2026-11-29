@@ -542,6 +542,60 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
+        public async Task Restore_AppliesASceneEffectOnAnObjectInsideASavedStageCharacter()
+        {
+            AttachStage();
+            new GameObject("Hat").transform.SetParent(_lookPrefab.transform);
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            SoScenario source = NewScenario("FixHat", Show("MIA", "Happy", "Left"),
+                new CallbackCommand((runner, ct) => new CommandSetGameObject
+                {
+                    Target = ShownLook("MIA").transform.Find("Hat").gameObject,
+                    IsActive = false,
+                }.ExecuteAsync(runner, ct)),
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
+            await _runner.StopScenarioAsync();
+            await active;
+            await PlayAsync("FixEmptyStage", new CommandLog { Message = "Fix" });
+
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+
+            Assert.That(ShownLook("MIA").transform.Find("Hat").gameObject.activeSelf, Is.False);
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public async Task SceneEffectOnAHiddenCharacter_IsNotCarriedToItsNextLook()
+        {
+            AttachStage();
+            new GameObject("Hat").transform.SetParent(_lookPrefab.transform);
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            SoScenario source = NewScenario("FixRespawn", Show("MIA", "Happy", "Left"),
+                new CallbackCommand((runner, ct) => new CommandSetGameObject
+                {
+                    Target = ShownLook("MIA").transform.Find("Hat").gameObject,
+                    IsActive = false,
+                }.ExecuteAsync(runner, ct)),
+                new CommandHideCharacter { CharacterId = "MIA", Seconds = 0f },
+                Show("MIA", "Happy", "Left"),
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            await _runner.StopScenarioAsync();
+            await active;
+
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
+            Assert.That(capture.State.SceneEffects, Is.Empty);
+        }
+
+        [Test]
         public async Task Play_StartsWithAnEmptyStage()
         {
             AttachStage();

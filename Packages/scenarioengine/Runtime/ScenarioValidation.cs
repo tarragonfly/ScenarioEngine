@@ -54,12 +54,4 @@ namespace ScenarioEngine
             return $"{location}: {Severity} {Code}: {Message}".TrimStart(':', ' ');
         }
     }
-
-    public enum ScenarioRestorePolicy
-    {
-        Undefined,
-        Skip,
-        ReplayState,
-        FlowControl,
-    }
 }

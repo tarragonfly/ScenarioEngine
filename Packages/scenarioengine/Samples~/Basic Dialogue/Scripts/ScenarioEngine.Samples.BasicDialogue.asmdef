@@ -3,7 +3,8 @@
     "rootNamespace": "ScenarioEngine.Samples.BasicDialogue",
     "references": [
         "ScenarioEngine",
-        "UniTask"
+        "UniTask",
+        "TarragonFly.Analyzers.Scope"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

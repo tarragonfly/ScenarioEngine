@@ -9,7 +9,6 @@ namespace ScenarioEngine
     [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Execute)]
     public class CommandGoToTextScenario : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.FlowControl;
 #if UNITY_EDITOR
         [Dropdown(nameof(GetAvailableTextScenarioIds))]
 #endif

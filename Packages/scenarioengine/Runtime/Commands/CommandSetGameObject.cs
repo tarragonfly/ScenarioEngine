@@ -4,13 +4,14 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+using Object = UnityEngine.Object;
+
 namespace ScenarioEngine
 {
     [Serializable]
     [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Skip)]
     public class CommandSetGameObject : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.ReplayState;
         public GameObject Target;
         public string TargetName;
         public bool IsActive;
@@ -19,11 +20,18 @@ namespace ScenarioEngine
         {
             ct.ThrowIfCancellationRequested();
             if (!TryGetTarget(scenarioRunner, out GameObject target)) return UniTask.CompletedTask;
+            if (!SceneObjectPath.TryWrite(target.transform, out string path, out string pathProblem))
+            {
+                Fail($"GameObject '{target.name}' can't be saved: {pathProblem}");
+                return UniTask.CompletedTask;
+            }
 
             try
             {
+                string wasActive = target.activeSelf ? "true" : "false";
                 target.SetActive(IsActive);
                 if (target == null || target.activeSelf != IsActive) Fail($"Could not set GameObject '{TargetName}' active={IsActive}.");
+                else if (scenarioRunner != null) scenarioRunner.RecordSceneEffect(this, path, IsActive ? "true" : "false", wasActive, target);
             }
             catch (Exception exception)
             {
@@ -32,6 +40,41 @@ namespace ScenarioEngine
             }
 
             return UniTask.CompletedTask;
+        }
+
+        public override string FindSavedSceneEffectProblem(ScenarioRunner scenarioRunner, string key, string data,
+            Object recordedTarget)
+        {
+            if (!TryReadSavedEffect(key, data, out Transform target, out _, out string problem)) return problem;
+            return recordedTarget != null && target.gameObject != recordedTarget
+                ? $"'{key}' now points at another object than the one this effect changed."
+                : null;
+        }
+
+        public override UniTask ApplySavedSceneEffectAsync(ScenarioRunner scenarioRunner, string key, string data,
+            CancellationToken ct)
+        {
+            if (TryReadSavedEffect(key, data, out Transform target, out bool isActive, out string problem))
+            {
+                target.gameObject.SetActive(isActive);
+                scenarioRunner.ReportSceneEffectApplied(this, key, target.gameObject);
+            }
+            else
+                MarkFailed(problem);
+            return UniTask.CompletedTask;
+        }
+
+        private static bool TryReadSavedEffect(string key, string data, out Transform target, out bool isActive,
+            out string problem)
+        {
+            target = null;
+            if (!bool.TryParse(data, out isActive))
+            {
+                problem = $"the saved active state '{data}' is not true or false.";
+                return false;
+            }
+
+            return SceneObjectPath.TryFind(key, out target, out problem);
         }
 
         private bool TryGetTarget(ScenarioRunner scenarioRunner, out GameObject target)

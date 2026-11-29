@@ -9,7 +9,6 @@ namespace ScenarioEngine
     [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Execute)]
     public class CommandNestTextScenario : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.FlowControl;
 #if UNITY_EDITOR
         [Dropdown(nameof(GetAvailableTextScenarioIds))]
 #endif
@@ -20,6 +19,13 @@ namespace ScenarioEngine
             TextScenario target = scenarioRunner.Database.GetTextScenario(TargetTextScenarioId, this);
             if (target == null) return;
             await scenarioRunner.ExecuteNestedScenarioAsync(target, ct);
+        }
+
+        public override UniTask ResumeSavedNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct)
+        {
+            if (string.Equals(scenarioId, TargetTextScenarioId, StringComparison.Ordinal)) return ExecuteAsync(scenarioRunner, ct);
+            FailSavedNestNotATarget(scenarioId);
+            return UniTask.CompletedTask;
         }
 
         public override string ToString() => $"Nest Text Scenario: {TargetTextScenarioId}";

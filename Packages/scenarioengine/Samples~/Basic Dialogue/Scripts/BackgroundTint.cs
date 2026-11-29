@@ -6,6 +6,10 @@ namespace ScenarioEngine.Samples.BasicDialogue
     {
         [SerializeField] private Camera _camera;
 
+        public bool HasCamera => _camera != null;
+
+        public string ColorHtml => _camera == null ? null : "#" + ColorUtility.ToHtmlStringRGBA(_camera.backgroundColor);
+
         public bool TrySetColor(string colorName)
         {
             if (_camera == null || !ColorUtility.TryParseHtmlString(colorName, out Color color)) return false;

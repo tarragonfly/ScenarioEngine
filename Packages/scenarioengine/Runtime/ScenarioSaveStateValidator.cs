@@ -5,10 +5,6 @@ using static ScenarioEngine.ScenarioCheck;
 
 namespace ScenarioEngine
 {
-    /// <summary>
-    /// Decides whether a saved SequencerState can be restored against the current scenario database, save
-    /// compatibility version and blackboard schema, and says why not.
-    /// </summary>
     internal sealed class ScenarioSaveStateValidator
     {
         private readonly int _saveCompatibilityVersion;
@@ -27,13 +23,13 @@ namespace ScenarioEngine
         {
             if (!TryValidateSaveCompatibility(state, out error)) return false;
             if (!TryValidateSavedCallStack(state, out error)) return false;
+            if (!TryValidateInvocationCounts(state, out error)) return false;
             if (!TryValidateSavedBlackboard(state, out error)) return false;
             if (!new ScenarioStage().TryLoadFromJson(state.StageJson)) return Fail(out error, "Save state stage data can't be read.");
             if (!TryValidateSavedDecisions(state, out error)) return false;
             return TryValidateSavedCheckpoint(state, out error);
         }
 
-        /// <summary>Top-level save fields: version, database identity and call stack shape.</summary>
         private bool TryValidateSaveCompatibility(SequencerState state, out string error)
         {
             if (state == null) return Fail(out error, "Save state is null.");
@@ -89,7 +85,7 @@ namespace ScenarioEngine
             if (scenario.Commands == null) return Fail(out error, $"Scenario '{frame.ScenarioId}' has a null command list.");
             if (frame.InvocationOrdinal < 0) return Fail(out error, $"Save state frame {frameIndex} has an invalid invocation ordinal.");
 
-            if (frame.CommandIndex < 0 || frame.CommandIndex > scenario.Commands.Count)
+            if (frame.CommandIndex < 0 || frame.CommandIndex >= scenario.Commands.Count)
                 return Fail(out error, $"Save state command index {frame.CommandIndex} is invalid for scenario '{frame.ScenarioId}'.");
 
             error = null;
@@ -156,7 +152,6 @@ namespace ScenarioEngine
                    decision.SelectedIndex >= 0;
         }
 
-        /// <summary>The save's active command must be a dialogue or choice checkpoint that can be restored.</summary>
         private bool TryValidateSavedCheckpoint(SequencerState state, out string error)
         {
             ScenarioFrame activeFrame = state.CallStack[state.CallStack.Count - 1];
@@ -168,15 +163,55 @@ namespace ScenarioEngine
             if (activeCommand is not CommandTextDialogue && activeCommand is not CommandChoice)
                 return Fail(out error, "Save state active command does not support a production checkpoint.");
 
-            if (activeCommand.RestorePolicy == ScenarioRestorePolicy.Undefined)
-                return Fail(out error, $"Save state active command '{activeCommand.GetType().Name}' has no restore policy.");
+            if (state.CommandPhase == ScenarioCommandPhase.Completed)
+                return TryValidateCompletedChoice(state, activeFrame, activeCommand, out error);
 
-            if (state.CommandPhase == ScenarioCommandPhase.Completed &&
-                !(activeCommand is CommandChoice && state.DecisionHistory.Exists(decision =>
-                    decision != null && decision.InvocationOrdinal == activeFrame.InvocationOrdinal &&
-                    decision.CommandIndex == activeFrame.CommandIndex &&
-                    string.Equals(decision.ScenarioId, activeFrame.ScenarioId, StringComparison.Ordinal))))
-                return Fail(out error, "Save state marks a choice checkpoint completed without a matching recorded decision.");
+            error = null;
+            return true;
+        }
+
+        private bool TryValidateCompletedChoice(SequencerState state, ScenarioFrame activeFrame, CommandBase activeCommand,
+            out string error)
+        {
+            string picked = state.PickedChoiceTargetId;
+            if (activeCommand is not CommandChoice choice || choice.NestsTarget || string.IsNullOrEmpty(picked))
+                return Fail(out error, "Save state marks a choice checkpoint completed without the picked target.");
+
+            if (choice.Choices == null || !choice.Choices.Exists(option =>
+                    option != null && string.Equals(option.ResolvedTargetId, picked, StringComparison.Ordinal)))
+                return Fail(out error, $"Save state picked target '{picked}' is no longer an option of the active choice.");
+
+            if (!Database.SoScenarios.ContainsKey(picked) && !Database.TextScenarios.ContainsKey(picked))
+                return Fail(out error, $"Save state picked target '{picked}' is not in the scenario database.");
+
+            ScenarioDecision recorded = state.DecisionHistory.FindLast(decision =>
+                decision != null && decision.CommandIndex == activeFrame.CommandIndex &&
+                decision.InvocationOrdinal == activeFrame.InvocationOrdinal &&
+                string.Equals(decision.ScenarioId, activeFrame.ScenarioId, StringComparison.Ordinal));
+            if (recorded == null || !string.Equals(recorded.TargetScenarioId, picked, StringComparison.Ordinal))
+                return Fail(out error, "Save state picked target does not match the recorded decision for the active choice.");
+
+            error = null;
+            return true;
+        }
+
+        private static bool TryValidateInvocationCounts(SequencerState state, out string error)
+        {
+            if (state.InvocationCounts == null) return Fail(out error, "Save state has no invocation counts.");
+
+            Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (ScenarioInvocationCount count in state.InvocationCounts)
+            {
+                if (count == null || string.IsNullOrWhiteSpace(count.ScenarioId) || count.Count < 0 ||
+                    !counts.TryAdd(count.ScenarioId, count.Count))
+                    return Fail(out error, "Save state invocation counts are invalid.");
+            }
+
+            foreach (ScenarioFrame frame in state.CallStack)
+            {
+                if (!counts.TryGetValue(frame.ScenarioId, out int count) || frame.InvocationOrdinal >= count)
+                    return Fail(out error, $"Save state invocation counts don't cover scenario '{frame.ScenarioId}'.");
+            }
 
             error = null;
             return true;

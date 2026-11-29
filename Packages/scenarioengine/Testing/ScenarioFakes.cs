@@ -13,22 +13,17 @@ namespace ScenarioEngine.Testing
     {
         private readonly Func<ScenarioRunner, CancellationToken, UniTask> _execute;
         private readonly Func<UniTask> _onCancel;
-        private readonly ScenarioRestorePolicy _restorePolicy;
 
-        public CallbackCommand(Func<ScenarioRunner, CancellationToken, UniTask> execute, Func<UniTask> onCancel = null,
-            ScenarioRestorePolicy restorePolicy = ScenarioRestorePolicy.Skip)
+        public CallbackCommand(Func<ScenarioRunner, CancellationToken, UniTask> execute, Func<UniTask> onCancel = null)
         {
             _execute = execute;
             _onCancel = onCancel;
-            _restorePolicy = restorePolicy;
         }
 
-        public CallbackCommand(Action onExecute, ScenarioRestorePolicy restorePolicy = ScenarioRestorePolicy.Skip)
-            : this(RunAndComplete(onExecute), null, restorePolicy)
+        public CallbackCommand(Action onExecute)
+            : this(RunAndComplete(onExecute))
         {
         }
-
-        public override ScenarioRestorePolicy RestorePolicy => _restorePolicy;
 
         public override UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
         {

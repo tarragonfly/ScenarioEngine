@@ -181,8 +181,7 @@ namespace ScenarioEngine.Tests
         [Test]
         public async Task UnansweredChoice_ShowsChoicesAndWaitsBeforeNormalTargetExecution()
         {
-            int oneShots = 0;
-            int stateReplays = 0;
+            int earlierCommandRuns = 0;
             int targets = 0;
             NewScenarioInDatabase("FixTarget", new CallbackCommand((runner, _) =>
             {
@@ -192,8 +191,7 @@ namespace ScenarioEngine.Tests
             }));
             SoScenario source = NewScenarioInDatabase("FixChoice",
                 Set("FixValue=1"),
-                new CallbackCommand(() => oneShots++),
-                new CallbackCommand(() => stateReplays++, ScenarioRestorePolicy.ReplayState),
+                new CallbackCommand(() => earlierCommandRuns++),
                 Choice("FixTarget"));
             UniTaskCompletionSource<int> answer = new UniTaskCompletionSource<int>();
             int choiceRequestCount = 0;
@@ -215,8 +213,7 @@ namespace ScenarioEngine.Tests
             Assert.That(choiceRequestCount, Is.EqualTo(2));
             Assert.That(targets, Is.Zero);
             Assert.That(_runner.Blackboard.GetInt("FixValue"), Is.EqualTo(9));
-            Assert.That(oneShots, Is.EqualTo(1));
-            Assert.That(stateReplays, Is.EqualTo(2));
+            Assert.That(earlierCommandRuns, Is.EqualTo(1));
             answer.TrySetResult(0);
             Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
             Assert.That(targets, Is.EqualTo(1));
@@ -700,7 +697,7 @@ namespace ScenarioEngine.Tests
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source, new ScenarioRunOptions { RandomSeed = 5u }).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
-            Assert.That(capture.State.Version, Is.EqualTo(7));
+            Assert.That(capture.State.Version, Is.EqualTo(SequencerState.CurrentVersion));
             Assert.That(capture.State.RandomState, Is.EqualTo(_runner.RandomState));
             Assert.That(_runner.Blackboard.GetInt("FixFirst"), Is.EqualTo(firstRoll));
             await _runner.StopScenarioAsync();
@@ -748,6 +745,10 @@ namespace ScenarioEngine.Tests
             CallStack = new List<ScenarioFrame>
             {
                 new ScenarioFrame { ScenarioId = scenario.ScenarioId, ScenarioContentHash = _database.GetContentHash(scenario.ScenarioId) },
+            },
+            InvocationCounts = new List<ScenarioInvocationCount>
+            {
+                new ScenarioInvocationCount { ScenarioId = scenario.ScenarioId, Count = 1 },
             },
         };
 

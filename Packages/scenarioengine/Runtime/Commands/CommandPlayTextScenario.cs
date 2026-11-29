@@ -9,7 +9,6 @@ namespace ScenarioEngine
     [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Execute)]
     public class CommandPlayTextScenario : CommandBase
     {
-        public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.FlowControl;
         public TextAsset ScenarioAsset;
 
         public override async UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
@@ -27,6 +26,16 @@ namespace ScenarioEngine
             }
 
             await scenarioRunner.ExecuteNestedScenarioAsync(parsed, ct);
+        }
+
+        public override UniTask ResumeSavedNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct)
+        {
+            ScenarioDatabase database = scenarioRunner.Database;
+            bool isTarget = ScenarioAsset != null && database != null && !string.IsNullOrEmpty(scenarioId) &&
+                            database.TextScenarios.TryGetValue(scenarioId, out TextAsset registered) && registered == ScenarioAsset;
+            if (isTarget) return ExecuteAsync(scenarioRunner, ct);
+            FailSavedNestNotATarget(scenarioId);
+            return UniTask.CompletedTask;
         }
 
         public override string ToString() => $"Play Text Scenario: {(ScenarioAsset != null ? ScenarioAsset.name : "(none)")}";

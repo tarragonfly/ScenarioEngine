@@ -195,7 +195,7 @@ namespace ScenarioEngine.Tests
         }
 
         private CallbackCommand Record(string name) =>
-            new CallbackCommand(() => _played.Add(name), ScenarioRestorePolicy.ReplayState);
+            new CallbackCommand(() => _played.Add(name));
 
         private static CommandTextDialogue Line(string text) =>
             new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = text };
