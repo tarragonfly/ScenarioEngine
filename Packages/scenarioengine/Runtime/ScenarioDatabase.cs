@@ -56,6 +56,10 @@ public class ScenarioDatabase : ScriptableObject
     [Tooltip("The characters asset from Scenario Engine's configuration. Dialogue speakers and @char look characters up here.")]
     public CharacterCast Characters;
 
+    [Header("Voice")]
+    [Tooltip("The project's voice library. Dialogue lines, @voice, validation and the Voice Over window find voice clips here.")]
+    public VoiceLibrary Voices;
+
     private readonly Dictionary<string, TextScenario> _parsedTextScenarios = new();
 
     public VariableType? GetInferredVariableType(string key) => InferredVariable.FindType(InferredVariables, key);

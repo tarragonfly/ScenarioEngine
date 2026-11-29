@@ -14,6 +14,10 @@ namespace ScenarioEngine
 
         public abstract void SetOpacity(float opacity);
 
+        public virtual void SetSpeaking(bool speaking)
+        {
+        }
+
         public virtual void CollectProblems(List<string> problems)
         {
         }

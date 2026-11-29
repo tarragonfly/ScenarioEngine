@@ -36,6 +36,10 @@ namespace ScenarioEngine
             if (AttachedStage == stage) AttachedStage = null;
         }
 
+        public ScenarioVoicePlayer VoicePlayer { get; private set; }
+
+        public void SetVoicePlayer(ScenarioVoicePlayer player) => VoicePlayer = player;
+
         internal async UniTask PlayStageTransitionAsync(StageTransition transition, CharacterProfile profile, float seconds,
             bool wait, bool instant, CancellationToken ct)
         {
@@ -335,7 +339,11 @@ namespace ScenarioEngine
             => string.IsNullOrEmpty(choiceId) ? $"option {optionIndex + 1}" : $"'{choiceId}'";
 
         // Controls.
-        public void TriggerFastForward() => IsFastForwarding = true;
+        public void TriggerFastForward()
+        {
+            IsFastForwarding = true;
+            if (VoicePlayer != null) VoicePlayer.SkipWaitingLoads();
+        }
         public void StopFastForward() => IsFastForwarding = false;
 
         public void StopScenario()

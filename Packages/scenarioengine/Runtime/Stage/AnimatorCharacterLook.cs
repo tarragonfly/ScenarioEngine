@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor.Animations;
+#endif
 
 namespace ScenarioEngine
 {
@@ -32,6 +35,10 @@ namespace ScenarioEngine
 
         [SerializeField]
         private List<AnimatorPose> _poses = new List<AnimatorPose>();
+
+        [SerializeField]
+        [Tooltip("Animator bool set while this character's voice line plays, for mouth movement. Empty sets nothing.")]
+        private string _speakingParameter;
 
         private readonly List<string> _poseNames = new List<string>();
         private MaterialPropertyBlock _propertyBlock;
@@ -79,6 +86,24 @@ namespace ScenarioEngine
             }
         }
 
+        public override void SetSpeaking(bool speaking)
+        {
+            if (string.IsNullOrEmpty(_speakingParameter) || _animator == null || !_animator.isActiveAndEnabled) return;
+            if (HasBoolParameter(_animator.parameters, _speakingParameter)) _animator.SetBool(_speakingParameter, speaking);
+        }
+
+        private static bool HasBoolParameter(AnimatorControllerParameter[] parameters, string name) =>
+            Array.Exists(parameters, parameter => parameter.type == AnimatorControllerParameterType.Bool &&
+                                                  string.Equals(parameter.name, name, StringComparison.Ordinal));
+
+        private AnimatorControllerParameter[] ControllerParameters()
+        {
+#if UNITY_EDITOR
+            if (_animator.runtimeAnimatorController is AnimatorController controller) return controller.parameters;
+#endif
+            return _animator.parameters;
+        }
+
         private static int FindColorProperty(Material material)
         {
             if (material.HasProperty(BaseColorId)) return BaseColorId;
@@ -94,6 +119,8 @@ namespace ScenarioEngine
             }
 
             if (_animator.runtimeAnimatorController == null) problems.Add("Animator Character Look's Animator has no controller.");
+            else if (!string.IsNullOrEmpty(_speakingParameter) && !HasBoolParameter(ControllerParameters(), _speakingParameter))
+                problems.Add($"Animator Character Look's controller has no bool parameter '{_speakingParameter}' for the speaking state.");
             HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
             foreach (AnimatorPose pose in _poses)
             {

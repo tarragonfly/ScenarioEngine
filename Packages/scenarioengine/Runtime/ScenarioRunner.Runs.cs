@@ -905,6 +905,7 @@ namespace ScenarioEngine
             result.Status = status;
             if (status == ScenarioRunStatus.PreviewSetupBlocked) result.Message = _previewSetupBlockReason;
             if (_isDestroyed) return result;
+            StopVoicesAtRunEnd();
             if (LastFailure != null)
             {
                 result.LastScenarioId = LastFailure.ScenarioId;
@@ -939,6 +940,19 @@ namespace ScenarioEngine
             completion?.TrySetResult(result);
             InvokeSafely(OnRunCompleted, result, "run completed");
             return result;
+        }
+
+        private void StopVoicesAtRunEnd()
+        {
+            if (VoicePlayer == null) return;
+            try
+            {
+                VoicePlayer.StopAll();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+            }
         }
 
         private bool TryValidateOverrides(IReadOnlyList<ScenarioVariableOverride> overrides, out string error)

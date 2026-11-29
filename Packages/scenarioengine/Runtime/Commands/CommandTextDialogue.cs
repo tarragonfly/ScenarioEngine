@@ -87,6 +87,22 @@ namespace ScenarioEngine
             if (!TryFillSpeakerName(scenarioRunner, speaker, out string shownName)) return;
             if (!TryFillLine(scenarioRunner, out string shownLine)) return;
 
+            ScenarioVoicePlayer voicePlayer = scenarioRunner.VoicePlayer;
+            if (voicePlayer != null) await voicePlayer.StartLineAsync(this, speaker.Id, ct);
+            if (voicePlayer != null && scenarioRunner.IsFastForwarding) voicePlayer.SkipLine(this);
+            try
+            {
+                await ShowLineAsync(scenarioRunner, speaker, shownName, shownLine, ct);
+            }
+            finally
+            {
+                if (voicePlayer != null) voicePlayer.FinishLine(this);
+            }
+        }
+
+        private async UniTask ShowLineAsync(ScenarioRunner scenarioRunner, CharacterProfile speaker, string shownName,
+            string shownLine, CancellationToken ct)
+        {
             if (scenarioRunner.OnDialogueRequested != null)
             {
                 scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Active);
@@ -115,6 +131,8 @@ namespace ScenarioEngine
             if (!TryFillSpeakerName(scenarioRunner, speaker, out string shownName)) return;
             if (!TryFillLine(scenarioRunner, out string shownLine)) return;
 
+            ScenarioVoicePlayer voicePlayer = scenarioRunner.VoicePlayer;
+            if (voicePlayer != null) voicePlayer.SkipLine(this);
             if (scenarioRunner.OnDialogueRequested != null)
             {
                 await scenarioRunner.OnDialogueRequested.Invoke(speaker, shownName, shownLine, ct);

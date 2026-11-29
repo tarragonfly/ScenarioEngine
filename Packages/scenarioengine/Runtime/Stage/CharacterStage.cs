@@ -78,6 +78,12 @@ namespace ScenarioEngine
 
         public bool IsShowing(string characterId) => _shown.ContainsKey(characterId);
 
+        public void SetSpeaking(string characterId, bool speaking)
+        {
+            if (string.IsNullOrEmpty(characterId) || !_shown.TryGetValue(characterId, out ShownCharacter shown)) return;
+            if (shown.Look != null) shown.Look.SetSpeaking(speaking);
+        }
+
         public bool TryGetAnchor(string slot, out Transform anchor)
         {
             foreach (StageSlot stageSlot in _slots)
