@@ -128,14 +128,13 @@ namespace ScenarioEngine
             error = null;
             int tokenStart = index;
             string pair = index + 1 < Text.Length ? Text.Substring(index, 2) : null;
-            if (pair == "&&" || pair == "||" || pair == "==" || pair == "!=" || pair == "<=" || pair == ">=")
+            if (pair is "&&" or "||" or "==" or "!=" or "<=" or ">=")
             {
                 index += 2;
                 Add(ExpressionTokenKind.Symbol, tokenStart, index);
                 return true;
             }
 
-            // A single '=' is kept as a token so the parser can tell "Gold = 1" (wants '==') from a missing ';'.
             if ("+-*/%<>!(),=".IndexOf(current) >= 0)
             {
                 index++;

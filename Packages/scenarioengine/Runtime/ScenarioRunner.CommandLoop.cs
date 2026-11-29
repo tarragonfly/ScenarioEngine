@@ -132,17 +132,22 @@ namespace ScenarioEngine
             }
             finally
             {
-                if (_currentStack.Count > 0)
-                {
-                    _currentStack.RemoveAt(_currentStack.Count - 1);
-                    _currentScenarioInstances.RemoveAt(_currentScenarioInstances.Count - 1);
-                }
-
-                InvokeSafely(OnScenarioEnd, scenario.ScenarioId, "scenario end");
-                if (LastFailure == null)
-                    RecordTrace(ScenarioTraceEventKind.ScenarioCompleted, scenario.ScenarioId, startIndex,
-                        $"Scenario '{scenario.ScenarioId}' completed.");
+                EndScenarioFrame(scenario, startIndex);
             }
+        }
+
+        private void EndScenarioFrame(IScenario scenario, int startIndex)
+        {
+            if (_currentStack.Count > 0)
+            {
+                _currentStack.RemoveAt(_currentStack.Count - 1);
+                _currentScenarioInstances.RemoveAt(_currentScenarioInstances.Count - 1);
+            }
+
+            InvokeSafely(OnScenarioEnd, scenario.ScenarioId, "scenario end");
+            if (LastFailure == null)
+                RecordTrace(ScenarioTraceEventKind.ScenarioCompleted, scenario.ScenarioId, startIndex,
+                    $"Scenario '{scenario.ScenarioId}' completed.");
         }
 
         private bool ValidateCommandsBeforeRun(IScenario scenario)

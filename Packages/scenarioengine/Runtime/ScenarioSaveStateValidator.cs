@@ -127,14 +127,11 @@ namespace ScenarioEngine
                 !Database.TextScenarios.ContainsKey(decision.TargetScenarioId))
                 return Fail(out error, $"Save state decision {decisionIndex} targets missing scenario '{decision.TargetScenarioId}'.");
 
-            IScenario decisionScenario = Database.GetScenario(decision.ScenarioId);
             if (string.IsNullOrEmpty(decision.ScenarioContentHash) ||
                 decision.ScenarioContentHash != Database.GetContentHash(decision.ScenarioId))
                 return Fail(out error, $"Save state decision {decisionIndex} belongs to changed scenario content.");
-            if (decisionScenario == null || decisionScenario.Commands == null ||
-                decision.CommandIndex >= decisionScenario.Commands.Count ||
-                decisionScenario.Commands[decision.CommandIndex] is not CommandChoice choice ||
-                choice.Choices == null || decision.SelectedIndex >= choice.Choices.Count)
+            CommandChoice choice = ChoiceCommandAt(Database.GetScenario(decision.ScenarioId), decision.CommandIndex);
+            if (choice?.Choices == null || decision.SelectedIndex >= choice.Choices.Count)
                 return Fail(out error, $"Save state decision {decisionIndex} no longer matches a choice command.");
 
             ChoiceEntry selected = choice.Choices[decision.SelectedIndex];
@@ -144,6 +141,12 @@ namespace ScenarioEngine
 
             error = null;
             return true;
+        }
+
+        private static CommandChoice ChoiceCommandAt(IScenario scenario, int commandIndex)
+        {
+            if (scenario == null || scenario.Commands == null || commandIndex >= scenario.Commands.Count) return null;
+            return scenario.Commands[commandIndex] as CommandChoice;
         }
 
         private static bool HasNoNegativeIndexes(ScenarioDecision decision)

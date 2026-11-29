@@ -241,31 +241,7 @@ namespace ScenarioEngine
                 }
 
                 ct.ThrowIfCancellationRequested();
-                SavedSceneEffect baseline = earlier.Clone();
-                baseline.Data = earlier.BaselineData;
-                baseline.Target = earlier.Target;
-                baseline.TracksTarget = earlier.TracksTarget;
-                string problem = FindSceneEffectProblem(baseline);
-                CommandBase command = problem == null ? CreateSceneEffectCommand(baseline, out problem) : null;
-                earlier.ChangedScene = false;
-                if (command != null)
-                {
-                    try
-                    {
-                        await command.ApplySavedSceneEffectAsync(this, baseline.Key, baseline.Data, ct);
-                        if (command.HasError) problem = command.ErrorMessage;
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        if (earlier.ChangedScene) _sceneEffects.Remove(earlier);
-                        throw;
-                    }
-                    catch (Exception exception)
-                    {
-                        problem = exception.Message;
-                    }
-                }
-
+                string problem = await RevertSceneEffectToBaselineAsync(earlier, ct);
                 if (problem == null || earlier.ChangedScene)
                 {
                     _sceneEffects.Remove(earlier);
@@ -276,6 +252,33 @@ namespace ScenarioEngine
                 earlier.AwaitsRevert = true;
                 if (Debug.isDebugBuild)
                     Debug.LogWarning($"[ScenarioEngine] Restore could not put the scene effect '{earlier.Key}' back to its value from before the first change, and keeps it for a later restore: {problem}");
+            }
+        }
+
+        private async UniTask<string> RevertSceneEffectToBaselineAsync(SavedSceneEffect effect, CancellationToken ct)
+        {
+            SavedSceneEffect baseline = effect.Clone();
+            baseline.Data = effect.BaselineData;
+            baseline.Target = effect.Target;
+            baseline.TracksTarget = effect.TracksTarget;
+            string problem = FindSceneEffectProblem(baseline);
+            CommandBase command = problem == null ? CreateSceneEffectCommand(baseline, out problem) : null;
+            effect.ChangedScene = false;
+            if (command == null) return problem;
+
+            try
+            {
+                await command.ApplySavedSceneEffectAsync(this, baseline.Key, baseline.Data, ct);
+                return command.HasError ? command.ErrorMessage : null;
+            }
+            catch (OperationCanceledException)
+            {
+                if (effect.ChangedScene) _sceneEffects.Remove(effect);
+                throw;
+            }
+            catch (Exception exception)
+            {
+                return exception.Message;
             }
         }
 
@@ -294,40 +297,7 @@ namespace ScenarioEngine
                 if (savedEffect == null) continue;
                 SavedSceneEffect effect = savedEffect.Clone();
                 ct.ThrowIfCancellationRequested();
-                int replacedIndex = _sceneEffects.FindIndex(live => IsSameSceneEffect(live, effect));
-                SavedSceneEffect replaced = replacedIndex < 0 ? null : _sceneEffects[replacedIndex];
-                if (replaced != null) _sceneEffects.RemoveAt(replacedIndex);
-                _sceneEffects.Add(effect);
-                _sceneEffectWriteCount = Math.Max(_sceneEffectWriteCount, effect.FirstWrite);
-                CommandBase command = CreateSceneEffectCommand(effect, out string problem);
-                if (command == null && problem == null)
-                {
-                    if (Debug.isDebugBuild)
-                        Debug.LogWarning($"[ScenarioEngine] Restore skipped the saved scene effect '{effect.Key}': the command type {effect.CommandTypeName} no longer exists.");
-                    continue;
-                }
-
-                if (command != null)
-                {
-                    try
-                    {
-                        await command.ApplySavedSceneEffectAsync(this, effect.Key, effect.Data, ct);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        if (!effect.ChangedScene) PutBackReplacedSceneEffect(effect, replaced, replacedIndex);
-                        throw;
-                    }
-                    catch (Exception exception)
-                    {
-                        problem = exception.Message;
-                    }
-
-                    if (problem == null && command.HasError) problem = command.ErrorMessage;
-                }
-
-                if (problem != null && !effect.ChangedScene) PutBackReplacedSceneEffect(effect, replaced, replacedIndex);
-
+                string problem = await RestoreSceneEffectAsync(effect, ct);
                 ct.ThrowIfCancellationRequested();
                 if (problem == null) continue;
 
@@ -336,6 +306,52 @@ namespace ScenarioEngine
             }
 
             return true;
+        }
+
+        private async UniTask<string> RestoreSceneEffectAsync(SavedSceneEffect effect, CancellationToken ct)
+        {
+            SavedSceneEffect replaced = ReplaceLiveSceneEffect(effect, out int replacedIndex);
+            CommandBase command = CreateSceneEffectCommand(effect, out string problem);
+            if (command == null && problem == null)
+            {
+                if (Debug.isDebugBuild)
+                    Debug.LogWarning($"[ScenarioEngine] Restore skipped the saved scene effect '{effect.Key}': the command type {effect.CommandTypeName} no longer exists.");
+                return null;
+            }
+
+            if (command != null) problem = await ApplySceneEffectCommandAsync(command, effect, replaced, replacedIndex, ct);
+            if (problem != null && !effect.ChangedScene) PutBackReplacedSceneEffect(effect, replaced, replacedIndex);
+            return problem;
+        }
+
+        private SavedSceneEffect ReplaceLiveSceneEffect(SavedSceneEffect effect, out int replacedIndex)
+        {
+            replacedIndex = _sceneEffects.FindIndex(live => IsSameSceneEffect(live, effect));
+            SavedSceneEffect replaced = replacedIndex < 0 ? null : _sceneEffects[replacedIndex];
+            if (replaced != null) _sceneEffects.RemoveAt(replacedIndex);
+            _sceneEffects.Add(effect);
+            _sceneEffectWriteCount = Math.Max(_sceneEffectWriteCount, effect.FirstWrite);
+            return replaced;
+        }
+
+        private async UniTask<string> ApplySceneEffectCommandAsync(CommandBase command, SavedSceneEffect effect,
+            SavedSceneEffect replaced, int replacedIndex, CancellationToken ct)
+        {
+            try
+            {
+                await command.ApplySavedSceneEffectAsync(this, effect.Key, effect.Data, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!effect.ChangedScene) PutBackReplacedSceneEffect(effect, replaced, replacedIndex);
+                throw;
+            }
+            catch (Exception exception)
+            {
+                return exception.Message;
+            }
+
+            return command.HasError ? command.ErrorMessage : null;
         }
 
         private void PutBackReplacedSceneEffect(SavedSceneEffect unapplied, SavedSceneEffect replaced, int replacedIndex)
@@ -485,24 +501,11 @@ namespace ScenarioEngine
                     "State can only be captured for a catalog-backed scenario path."));
             }
 
-            for (int frameIndex = 0; frameIndex < _currentStack.Count; frameIndex++)
+            string frameProblem = DescribeFrameThatCantBeSaved();
+            if (frameProblem != null)
             {
-                ScenarioFrame frame = _currentStack[frameIndex];
-                IScenario catalogScenario = GetCatalogScenario(frame.ScenarioId);
-                if (catalogScenario == null || !ReferenceEquals(catalogScenario, _currentScenarioInstances[frameIndex]) ||
-                    string.IsNullOrEmpty(Database.GetContentHash(frame.ScenarioId)))
-                {
-                    return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.NotSaveableNow, null,
-                        $"Scenario '{frame.ScenarioId}' is not the active catalog version and cannot be saved."));
-                }
-
-                bool isWaitingForChild = frameIndex < _currentStack.Count - 1;
-                CommandBase waitingCommand = isWaitingForChild ? _currentScenarioInstances[frameIndex].Commands[frame.CommandIndex] : null;
-                if (isWaitingForChild && !CanResumeSavedNest(waitingCommand))
-                {
-                    return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.NotSaveableNow, null,
-                        $"Scenario '{frame.ScenarioId}' step {frame.CommandIndex + 1} ({waitingCommand?.GetType().Name ?? "null"}) can't resume a saved nested scenario, so it cannot be saved."));
-                }
+                return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.NotSaveableNow, null,
+                    frameProblem));
             }
 
             SequencerState state = new SequencerState
@@ -521,6 +524,26 @@ namespace ScenarioEngine
                 SaveCompatibilityVersion = _saveCompatibilityVersion,
             };
             return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.Captured, state, null));
+        }
+
+        private string DescribeFrameThatCantBeSaved()
+        {
+            for (int frameIndex = 0; frameIndex < _currentStack.Count; frameIndex++)
+            {
+                ScenarioFrame frame = _currentStack[frameIndex];
+                IScenario catalogScenario = GetCatalogScenario(frame.ScenarioId);
+                if (catalogScenario == null || !ReferenceEquals(catalogScenario, _currentScenarioInstances[frameIndex]) ||
+                    string.IsNullOrEmpty(Database.GetContentHash(frame.ScenarioId)))
+                    return $"Scenario '{frame.ScenarioId}' is not the active catalog version and cannot be saved.";
+
+                bool isWaitingForChild = frameIndex < _currentStack.Count - 1;
+                if (!isWaitingForChild) continue;
+                CommandBase waitingCommand = _currentScenarioInstances[frameIndex].Commands[frame.CommandIndex];
+                if (!CanResumeSavedNest(waitingCommand))
+                    return $"Scenario '{frame.ScenarioId}' step {frame.CommandIndex + 1} ({waitingCommand?.GetType().Name ?? "null"}) can't resume a saved nested scenario, so it cannot be saved.";
+            }
+
+            return null;
         }
 
         public void ClearSceneEffects() => _sceneEffects.Clear();

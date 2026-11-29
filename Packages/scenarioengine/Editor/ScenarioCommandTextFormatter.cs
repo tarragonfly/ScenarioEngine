@@ -72,10 +72,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        /// <summary>
-        /// Writes a dialogue line in the short "SPEAKER: line" form when it reads back unchanged,
-        /// otherwise as an explicit @dialogue command.
-        /// </summary>
         private static bool TryFormatDialogue(CommandTextDialogue dialogue, out string text)
         {
             text = null;
@@ -91,11 +87,16 @@ namespace ScenarioEngine.Editor
             string markedText = ScenarioTextIdMarker.Write(prose, stableId);
             text = $"@dialogue speaker:{Quote(dialogue.SpeakerId)} text:{Quote(markedText)}";
             string ordinary = $"{dialogue.SpeakerId}: {ScenarioPlaceholderText.ChangeTextOutsideBraceSpans(markedText, Escape)}";
-            ScenarioTextDocument probe = ScenarioTextParser.ParseDocument(ordinary, "format");
-            if (probe.Diagnostics.Count == 0 && probe.Commands.Count == 1 &&
-                probe.Commands[0] is CommandTextDialogue roundTrip && roundTrip.SpeakerId == dialogue.SpeakerId &&
-                roundTrip.DialogueLine == prose && roundTrip.StableLineId == stableId) text = ordinary;
+            if (ParsesBackToTheSameDialogue(ordinary, dialogue.SpeakerId, prose, stableId)) text = ordinary;
             return true;
+        }
+
+        private static bool ParsesBackToTheSameDialogue(string line, string speakerId, string prose, string stableId)
+        {
+            ScenarioTextDocument parsed = ScenarioTextParser.ParseDocument(line, "format");
+            if (parsed.Diagnostics.Count != 0 || parsed.Commands.Count != 1) return false;
+            return parsed.Commands[0] is CommandTextDialogue roundTrip && roundTrip.SpeakerId == speakerId &&
+                   roundTrip.DialogueLine == prose && roundTrip.StableLineId == stableId;
         }
 
         private static bool TryFormatDiscoveredCommand(CommandBase command, out string text)

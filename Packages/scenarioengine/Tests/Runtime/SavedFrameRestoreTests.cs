@@ -66,10 +66,10 @@ namespace ScenarioEngine.Tests
                     ScenarioIdIfFalse = "Rich",
                 },
                 Line("Back in root"));
-            SequencerState saved = await SaveAtLine(root, "In the shop", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "In the shop", 1);
             Assert.That(saved.CallStack.Select(frame => frame.ScenarioId), Is.EqualTo(new[] { "Root", "Poor", "Shop" }));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
             Assert.That(_played, Is.EqualTo(new[] { "In the shop", "Leaving poor", "Back in root" }));
@@ -83,11 +83,11 @@ namespace ScenarioEngine.Tests
             NewScenario("Second", new CommandNestScenario { TargetScenarioId = "Child" }, Line("After the second child"));
             SoScenario root = NewScenario("Root", new CommandNestScenario { TargetScenarioId = "Child" },
                 new CommandGoToScenario { TargetScenarioId = "Second" });
-            SequencerState saved = await SaveAtLine(root, "Child", 2);
+            SequencerState saved = await SaveAtLineAsync(root, "Child", 2);
             Assert.That(saved.CallStack.Select(frame => frame.ScenarioId), Is.EqualTo(new[] { "Second", "Child" }));
             Assert.That(saved.CallStack[1].InvocationOrdinal, Is.EqualTo(1));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
             Assert.That(_played, Is.EqualTo(new[] { "Child", "After the second child" }));
@@ -103,12 +103,12 @@ namespace ScenarioEngine.Tests
             int commandRuns = 0;
             SoScenario root = NewScenario("Root", new CommandSetGameObject { Target = door, IsActive = false },
                 new CallbackCommand(() => commandRuns++), Line("Checkpoint"));
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             Assert.That(saved.SceneEffects.Single().Key, Is.EqualTo(SceneObjectPath.SceneIdentity(door.scene) + "/Hall/Door"));
             Assert.That(saved.SceneEffects.Single().Data, Is.EqualTo("false"));
             door.SetActive(true);
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
             Assert.That(door.activeSelf, Is.False);
@@ -119,7 +119,7 @@ namespace ScenarioEngine.Tests
         public async Task SceneEffectOfAMissingCommandType_IsSkippedAndKeptInTheNextSave()
         {
             SoScenario root = NewScenario("Root", Line("Checkpoint"));
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             saved.SceneEffects.Add(new SavedSceneEffect { CommandTypeName = "Missing.Command, Missing.Assembly", Key = "Gone", Data = "x" });
             UniTaskCompletionSource checkpoint = new UniTaskCompletionSource();
             _runner.OnDialogueRequested = (_, _, _, ct) => checkpoint.Task.AttachExternalCancellation(ct);
@@ -185,11 +185,11 @@ namespace ScenarioEngine.Tests
         {
             GameObject door = NewSceneObject("Door");
             SoScenario root = NewScenario("Root", new CommandSetGameObject { TargetName = "Door", IsActive = false }, Line("Checkpoint"));
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             Object.DestroyImmediate(door);
             LogAssert.Expect(LogType.Error, new Regex("can't be applied"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
             Assert.That(restored.Message, Does.Contain("can't be applied"));
@@ -203,8 +203,8 @@ namespace ScenarioEngine.Tests
             SoScenario root = NewScenario("Root", new CommandSetGameObject { TargetName = "Crate", IsActive = false },
                 new CallbackCommand(() => Object.DestroyImmediate(crate)), Line("Checkpoint"));
 
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(saved.SceneEffects, Is.Empty);
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
@@ -255,7 +255,7 @@ namespace ScenarioEngine.Tests
         [Test]
         public async Task SavedEffectOfACommandWithoutAnApplyOverride_FailsTheRestoreBeforeAnyEffectApplies()
         {
-            SequencerState saved = await SaveWithRecordingEffects(("first", "apply"));
+            SequencerState saved = await SaveWithRecordingEffectsAsync(("first", "apply"));
             saved.SceneEffects.Insert(0, new SavedSceneEffect
             {
                 CommandTypeName = typeof(CommandLog).FullName + ", " + typeof(CommandLog).Assembly.GetName().Name,
@@ -263,7 +263,7 @@ namespace ScenarioEngine.Tests
             });
             LogAssert.Expect(LogType.Error, new Regex("does not override ApplySavedSceneEffectAsync"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.Empty);
@@ -289,7 +289,7 @@ namespace ScenarioEngine.Tests
             capture.State.PickedChoiceTargetId = picked;
             LogAssert.Expect(LogType.Error, new Regex(expectedProblem));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(capture.State);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(capture.State);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
             Assert.That(restored.Message, Does.Contain(expectedProblem));
@@ -306,7 +306,7 @@ namespace ScenarioEngine.Tests
             UniTaskCompletionSource after = new UniTaskCompletionSource();
             _runner.OnDialogueRequested = (_, _, line, ct) =>
             {
-                if (line == "Before") earlier = _runner.CaptureStateAsync().GetAwaiter().GetResult();
+                if (line == "Before") earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
                 return line == "After" ? after.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
             };
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
@@ -337,7 +337,7 @@ namespace ScenarioEngine.Tests
             ScenarioStateCaptureResult earlier = null;
             _runner.OnDialogueRequested = (_, _, line, ct) =>
             {
-                if (line == "Before") earlier = _runner.CaptureStateAsync().GetAwaiter().GetResult();
+                if (line == "Before") earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
                 return line == "After" ? UniTask.Never(ct) : UniTask.CompletedTask;
             };
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
@@ -376,7 +376,7 @@ namespace ScenarioEngine.Tests
                 new CommandSetGameObject { TargetName = "Gate", IsActive = false },
                 Line("Checkpoint"));
 
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
 
             Assert.That(secondGate.activeSelf, Is.False);
             Assert.That(saved.SceneEffects.Single().BaselineData, Is.EqualTo("true"));
@@ -387,15 +387,15 @@ namespace ScenarioEngine.Tests
         {
             RecordingEffectCommand.AppliedKeys.Clear();
             SoScenario root = NewScenario("Root", new RecordingEffectCommand { RecordedKey = "lamp" }, Line("Checkpoint"));
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             saved.SceneEffects.Single().Data = "stop-before-apply";
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Cancelled));
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.Empty);
             SoScenario next = NewScenario("Next", Line("Next checkpoint"));
-            SequencerState nextSave = await SaveAtLine(next, "Next checkpoint", 1);
+            SequencerState nextSave = await SaveAtLineAsync(next, "Next checkpoint", 1);
             Assert.That(nextSave.SceneEffects.Single().Data, Is.EqualTo("apply"));
         }
 
@@ -411,7 +411,7 @@ namespace ScenarioEngine.Tests
             replacement.SetActive(false);
             LogAssert.Expect(LogType.Warning, new Regex("keeps it for a later restore"));
 
-            await RestoreAndStopAtTheSavedLine(earlier);
+            await RestoreAndStopAtTheSavedLineAsync(earlier);
 
             Assert.That(gate.activeSelf, Is.False);
             Assert.That(replacement.activeSelf, Is.False);
@@ -429,7 +429,7 @@ namespace ScenarioEngine.Tests
             SequencerState earlier = PlayPastTheFirstLineAndSaveThere(root);
             Assert.That(gate.activeSelf, Is.False);
 
-            await RestoreAndStopAtTheSavedLine(earlier);
+            await RestoreAndStopAtTheSavedLineAsync(earlier);
 
             Assert.That(gate.activeSelf, Is.True);
         }
@@ -445,7 +445,7 @@ namespace ScenarioEngine.Tests
             SequencerState earlier = PlayPastTheFirstLineAndSaveThere(root);
             LogAssert.Expect(LogType.Warning, new Regex("keeps it for a later restore"));
 
-            await RestoreAndStopAtTheSavedLine(earlier);
+            await RestoreAndStopAtTheSavedLineAsync(earlier);
 
             Assert.That(RecordingEffectCommand.AppliedEffects, Is.EqualTo(new[] { "SecondRecordingEffectCommand:fail" }));
         }
@@ -480,25 +480,25 @@ namespace ScenarioEngine.Tests
         [Test]
         public async Task RestoreStoppedAfterAnEffectChangedTheScene_KeepsThatEffect()
         {
-            SequencerState saved = await SaveWithRecordingEffects(("lamp", "apply-then-stop"));
+            SequencerState saved = await SaveWithRecordingEffectsAsync(("lamp", "apply-then-stop"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Cancelled));
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.EqualTo(new[] { "lamp" }));
-            Assert.That(await EffectKeysSavedByTheNextRun(), Is.EqualTo(new[] { "lamp" }));
+            Assert.That(await EffectKeysSavedByTheNextRunAsync(), Is.EqualTo(new[] { "lamp" }));
         }
 
         [Test]
         public async Task EffectThatFailsAfterChangingTheScene_StaysInLaterSaves()
         {
-            SequencerState saved = await SaveWithRecordingEffects(("lamp", "apply-then-fail"));
+            SequencerState saved = await SaveWithRecordingEffectsAsync(("lamp", "apply-then-fail"));
             LogAssert.Expect(LogType.Error, new Regex("can't be applied"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
-            Assert.That(await EffectKeysSavedByTheNextRun(), Is.EqualTo(new[] { "lamp" }));
+            Assert.That(await EffectKeysSavedByTheNextRunAsync(), Is.EqualTo(new[] { "lamp" }));
         }
 
         [Test]
@@ -510,21 +510,21 @@ namespace ScenarioEngine.Tests
                 Line("After"));
             SequencerState earlier = PlayPastTheFirstLineAndSaveThere(root);
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(earlier);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(earlier);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Cancelled));
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.EqualTo(new[] { "lamp" }));
-            Assert.That(await EffectKeysSavedByTheNextRun(), Is.Empty);
+            Assert.That(await EffectKeysSavedByTheNextRunAsync(), Is.Empty);
         }
 
         [Test]
         public async Task SceneEffectCheck_ReadsTheSavedBlackboard()
         {
             _runner.Blackboard.SetBool("SavedFlag", true);
-            SequencerState saved = await SaveWithRecordingEffects(("first", "needs-saved-flag"));
+            SequencerState saved = await SaveWithRecordingEffectsAsync(("first", "needs-saved-flag"));
             _runner.Blackboard.SetBool("SavedFlag", false);
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.EqualTo(new[] { "first" }));
@@ -557,14 +557,14 @@ namespace ScenarioEngine.Tests
         {
             GameObject door = NewSceneObject("Door");
             SoScenario root = NewScenario("Root", new CommandSetGameObject { Target = door, IsActive = false }, Line("Checkpoint"));
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             door.SetActive(true);
             UniTaskCompletionSource cleanup = new UniTaskCompletionSource();
             SoScenario blocking = NewScenario("Blocking", new CallbackCommand(
                 (_, ct) => UniTask.Delay(TimeSpan.FromSeconds(30), cancellationToken: ct), () => cleanup.Task));
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(blocking).AsTask();
 
-            Task<ScenarioRunResult> restored = RestoreAndPlayEveryLine(saved).AsTask();
+            Task<ScenarioRunResult> restored = RestoreAndPlayEveryLineAsync(saved).AsTask();
             saved.SceneEffects[0].Data = "true";
             cleanup.TrySetResult();
 
@@ -576,28 +576,28 @@ namespace ScenarioEngine.Tests
         [Test]
         public async Task SceneEffectThatFailsWhileApplying_StopsTheRestoreBeforeLaterEffectsAndLines()
         {
-            SequencerState saved = await SaveWithRecordingEffects(("first", "fail"), ("second", "apply"));
+            SequencerState saved = await SaveWithRecordingEffectsAsync(("first", "fail"), ("second", "apply"));
             LogAssert.Expect(LogType.Error, new Regex("can't be applied"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.EqualTo(new[] { "first" }));
             Assert.That(_played, Is.Empty);
-            Assert.That(await EffectKeysSavedByTheNextRun(), Is.Empty);
+            Assert.That(await EffectKeysSavedByTheNextRunAsync(), Is.Empty);
         }
 
         [Test]
         public async Task RestoreStoppedDuringAnEffect_AppliesNoLaterEffect()
         {
-            SequencerState saved = await SaveWithRecordingEffects(("first", "stop"), ("second", "apply"));
+            SequencerState saved = await SaveWithRecordingEffectsAsync(("first", "stop"), ("second", "apply"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Cancelled));
             Assert.That(RecordingEffectCommand.AppliedKeys, Is.EqualTo(new[] { "first" }));
             Assert.That(_played, Is.Empty);
-            Assert.That(await EffectKeysSavedByTheNextRun(), Is.EqualTo(new[] { "first" }));
+            Assert.That(await EffectKeysSavedByTheNextRunAsync(), Is.EqualTo(new[] { "first" }));
         }
 
         [Test]
@@ -605,10 +605,10 @@ namespace ScenarioEngine.Tests
         {
             NewScenario("Child", Line("Inside"));
             SoScenario root = NewScenario("Root", new NestThenMarkCommand { ChildId = "Child" }, Line("After"));
-            SequencerState saved = await SaveAtLine(root, "Inside", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Inside", 1);
             _runner.Blackboard.Clear();
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
             Assert.That(_played, Is.EqualTo(new[] { "Inside", "After" }));
@@ -641,10 +641,10 @@ namespace ScenarioEngine.Tests
             int otherRuns = 0;
             NewScenario("Other", new CallbackCommand(() => otherRuns++));
             SoScenario root = NewScenario("Root", new NestThenMarkCommand { ChildId = "Child", ResumeChildId = "Other" }, Line("After"));
-            SequencerState saved = await SaveAtLine(root, "Inside", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Inside", 1);
             LogAssert.Expect(LogType.Error, new Regex("'Child' had to be resumed here, but 'Other' was nested instead"));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
             Assert.That(otherRuns, Is.Zero);
@@ -658,10 +658,10 @@ namespace ScenarioEngine.Tests
             _created.Add(text);
             _database.TextScenarios.Add("PlayedText", text);
             SoScenario root = NewScenario("Root", new CommandPlayTextScenario { ScenarioAsset = text }, Line("After play"));
-            SequencerState saved = await SaveAtLine(root, "Inside the played text", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Inside the played text", 1);
             Assert.That(saved.CallStack.Select(frame => frame.ScenarioId), Is.EqualTo(new[] { "Root", "PlayedText" }));
 
-            ScenarioRunResult restored = await RestoreAndPlayEveryLine(saved);
+            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(saved);
 
             Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
             Assert.That(_played, Is.EqualTo(new[] { "Inside the played text", "After play" }));
@@ -696,11 +696,11 @@ namespace ScenarioEngine.Tests
             Assert.That(goTo.HasError, Is.True);
         }
 
-        private async Task<SequencerState> SaveWithRecordingEffects(params (string Key, string Data)[] effects)
+        private async Task<SequencerState> SaveWithRecordingEffectsAsync(params (string Key, string Data)[] effects)
         {
             RecordingEffectCommand.AppliedKeys.Clear();
             SoScenario root = NewScenario("Root", Line("Checkpoint"));
-            SequencerState saved = await SaveAtLine(root, "Checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             Type commandType = typeof(RecordingEffectCommand);
             foreach ((string key, string data) in effects)
             {
@@ -721,7 +721,7 @@ namespace ScenarioEngine.Tests
             _runner.OnDialogueRequested = (_, _, line, ct) =>
             {
                 if (line != "Before") return UniTask.Never(ct);
-                earlier = _runner.CaptureStateAsync().GetAwaiter().GetResult();
+                earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
                 return UniTask.CompletedTask;
             };
             _runner.PlayScenarioAsync(root).Forget();
@@ -729,7 +729,7 @@ namespace ScenarioEngine.Tests
             return earlier.State;
         }
 
-        private async Task RestoreAndStopAtTheSavedLine(SequencerState saved)
+        private async Task RestoreAndStopAtTheSavedLineAsync(SequencerState saved)
         {
             UniTaskCompletionSource reachedSavedLine = new UniTaskCompletionSource();
             _runner.OnDialogueRequested = (_, _, _, ct) =>
@@ -743,10 +743,10 @@ namespace ScenarioEngine.Tests
             await restored;
         }
 
-        private async Task<string[]> EffectKeysSavedByTheNextRun()
+        private async Task<string[]> EffectKeysSavedByTheNextRunAsync()
         {
             SoScenario next = NewScenario("Next", Line("Next checkpoint"));
-            SequencerState saved = await SaveAtLine(next, "Next checkpoint", 1);
+            SequencerState saved = await SaveAtLineAsync(next, "Next checkpoint", 1);
             return saved.SceneEffects.Select(effect => effect.Key).ToArray();
         }
 
@@ -758,7 +758,7 @@ namespace ScenarioEngine.Tests
             return created;
         }
 
-        private async Task<SequencerState> SaveAtLine(SoScenario root, string line, int occurrence)
+        private async Task<SequencerState> SaveAtLineAsync(SoScenario root, string line, int occurrence)
         {
             int seen = 0;
             UniTaskCompletionSource savedLine = new UniTaskCompletionSource();
@@ -775,7 +775,7 @@ namespace ScenarioEngine.Tests
             return capture.State;
         }
 
-        private UniTask<ScenarioRunResult> RestoreAndPlayEveryLine(SequencerState saved)
+        private UniTask<ScenarioRunResult> RestoreAndPlayEveryLineAsync(SequencerState saved)
         {
             _runner.OnDialogueRequested = (_, _, shownLine, _) =>
             {

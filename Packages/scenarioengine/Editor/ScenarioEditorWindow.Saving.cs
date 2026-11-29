@@ -264,20 +264,23 @@ namespace ScenarioEngine.Editor
                     EditAsText.RebuildConflictRow(_textEditorWindow);
                     return false;
                 case ScenarioBufferConflictChoice.ReloadDisk:
-                {
-                    RecordTextEdit("Reload Scenario From Disk");
-                    _textBuffer.ReloadFrom(_textBuffer.DiskText ?? string.Empty);
-                    _textBuffer.ClearRecovery(RecoveryStore, out _);
-                    UpdateUnsavedState();
-                    EditAsText.Field?.SetValueWithoutNotify(_textBuffer.Text);
-                    RefreshTextViews();
-                    UpdateRecoveryState();
-                    RefreshRecoveryBanner();
+                    ReloadTextFromFile();
                     return true;
-                }
                 default:
                     return SaveMyVersionOverFile();
             }
+        }
+
+        private void ReloadTextFromFile()
+        {
+            RecordTextEdit("Reload Scenario From Disk");
+            _textBuffer.ReloadFrom(_textBuffer.DiskText ?? string.Empty);
+            _textBuffer.ClearRecovery(RecoveryStore, out _);
+            UpdateUnsavedState();
+            EditAsText.Field?.SetValueWithoutNotify(_textBuffer.Text);
+            RefreshTextViews();
+            UpdateRecoveryState();
+            RefreshRecoveryBanner();
         }
 
         private bool SaveMyVersionOverFile()

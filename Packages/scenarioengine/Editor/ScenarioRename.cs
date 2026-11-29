@@ -83,9 +83,13 @@ namespace ScenarioEngine.Editor
 
         private static void RequireValidScenarioFileName(string newId)
         {
-            if (string.IsNullOrWhiteSpace(newId) || newId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                newId.Contains("/") || newId.Contains("\\") || newId == "." || newId == "..")
-                throw new InvalidOperationException("A valid scenario filename is required.");
+            if (!IsValidScenarioFileName(newId)) throw new InvalidOperationException("A valid scenario filename is required.");
+        }
+
+        private static bool IsValidScenarioFileName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name == "." || name == "..") return false;
+            return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !name.Contains("/") && !name.Contains("\\");
         }
 
         private void PlanRenamedPaths(string sourceGuid, string oldId, string newId)
@@ -310,8 +314,9 @@ namespace ScenarioEngine.Editor
         private static Recovery ReadPendingRecovery()
         {
             Recovery recovery = JsonUtility.FromJson<Recovery>(File.ReadAllText(RecoveryPath));
-            if (recovery == null || recovery.Version != 1 || recovery.Files == null || recovery.Files.Count == 0 ||
-                recovery.CompletedSteps == null || recovery.Errors == null)
+            bool hasBackups = recovery?.Files != null && recovery.Files.Count > 0;
+            bool hasStepAndErrorLists = recovery?.CompletedSteps != null && recovery.Errors != null;
+            if (!hasBackups || !hasStepAndErrorLists || recovery.Version != 1)
                 throw new InvalidOperationException("Invalid rename recovery. Restore its coherent sources/metas/history from version control: " + RecoveryPath);
             bool hasValidPaths = IsAssetPath(recovery.OldPath) && IsAssetPath(recovery.NewPath) &&
                                  (string.IsNullOrEmpty(recovery.IntermediatePath) || IsAssetPath(recovery.IntermediatePath));

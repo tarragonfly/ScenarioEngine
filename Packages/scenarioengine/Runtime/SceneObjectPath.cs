@@ -55,7 +55,7 @@ namespace ScenarioEngine
         {
             target = null;
             List<string> segments = SplitPath(path);
-            if (segments == null || segments.Count < 2)
+            if (segments.Count < 2)
             {
                 problem = $"'{path}' is not a scene object path.";
                 return false;
@@ -165,8 +165,8 @@ namespace ScenarioEngine
 
         private static List<string> SplitPath(string path)
         {
-            if (string.IsNullOrEmpty(path)) return null;
             List<string> segments = new List<string>();
+            if (string.IsNullOrEmpty(path)) return segments;
             StringBuilder current = new StringBuilder();
             for (int index = 0; index < path.Length; index++)
             {

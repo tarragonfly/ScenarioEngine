@@ -264,9 +264,11 @@ public class CommandChoice : CommandBase
         }
 
         ScenarioDatabase database = scenarioRunner.Database;
-        IScenario target = database == null ? null
-            : option.TargetType == ScenarioTargetType.SoScenario ? (IScenario)database.GetSoScenario(scenarioId, this)
-            : database.GetTextScenario(scenarioId, this);
+        IScenario target = null;
+        if (database != null)
+            target = option.TargetType == ScenarioTargetType.SoScenario
+                ? database.GetSoScenario(scenarioId, this)
+                : database.GetTextScenario(scenarioId, this);
         if (target != null) return scenarioRunner.ExecuteNestedScenarioAsync(target, ct);
         if (!HasError) Fail($"target scenario '{scenarioId}' was not found.");
         return UniTask.CompletedTask;
