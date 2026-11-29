@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-11-29
 
 - Every assembly of the package and the Basic Dialogue sample references `TarragonFly.Analyzers.Scope`. In a project with Tarragon.Fly() Unity Analyzers installed, the analyzer runs on these assemblies. It reports findings in the package code when `analyze_paths` includes the package's folder, and in an imported sample with the default `analyze_paths`. A project without the analyzer compiles them with no warning about the reference.
 - Content line IDs, used for text without a `|#ID|` marker, hash only the text. The speaker isn't part of the hash, and each `{...}` placeholder is hashed as `{}`. Escaped `{{` braces stay literal.
