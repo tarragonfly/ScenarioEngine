@@ -62,5 +62,26 @@ namespace ScenarioEngine.Tests
             Assert.That(loaded.Characters, Is.Empty);
             Assert.That(new ScenarioStage().ToJson(), Is.Null);
         }
+
+        [Test]
+        public void LoadFromJson_ReadsStageJsonWrittenByJsonUtility()
+        {
+            ScenarioStage loaded = new ScenarioStage();
+            loaded.LoadFromJson("{\"Characters\":[{\"Id\":\"MIA\",\"Pose\":\"Happy\",\"Slot\":\"Left\"},{\"Id\":\"RNG\",\"Pose\":\"\",\"Slot\":\"Right\"}]}");
+
+            Assert.That(loaded.Characters, Has.Count.EqualTo(2));
+            Assert.That(loaded.Find("MIA").Pose, Is.EqualTo("Happy"));
+            Assert.That(loaded.Find("RNG").Slot, Is.EqualTo("Right"));
+        }
+
+        [Test]
+        public void TryLoadFromJson_RejectsMalformedJson()
+        {
+            ScenarioStage loaded = new ScenarioStage();
+            loaded.Show("MIA", "Idle", "Left");
+
+            Assert.That(loaded.TryLoadFromJson("{ not json"), Is.False);
+            Assert.That(loaded.Characters, Is.Empty);
+        }
     }
 }

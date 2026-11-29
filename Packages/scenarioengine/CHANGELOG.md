@@ -9,6 +9,7 @@
 - Production reports use format version 5. `script.md` escapes `~`.
 - Scenario content hashes (`ScenarioDatabase.GetContentHash`, Test From Selected Step revisions and the preview preset hash) serialize commands with Newtonsoft instead of `JsonUtility`. `UnityEngine.Object` references are written as type and name. `JsonUtility` wrote instance IDs, and those change between editor sessions and between the editor and a build. Asset scenarios with `CommandPlayTextScenario` or `CommandSetGameObject` got a new hash on every launch, and their saves failed to load. The hash covers serialized fields only. `[NonSerialized]` runtime state on a command isn't included.
 - `ScenarioContentHash.CalculateForCommands` and `ScenarioContentHash.CalculateForPreset` return those hashes.
+- Saved stage JSON (`SequencerState.StageJson`) uses Newtonsoft, like `BlackboardJson`. `ScenarioStage.LoadFromJson` still reads stage JSON written by `JsonUtility`.
 - Breaking: `SequencerState.CurrentVersion` is 7. Every content hash changes, and saves from earlier versions are rejected.
 
 ## 0.2.0 - 2026-11-28

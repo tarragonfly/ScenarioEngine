@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 
-using UnityEngine;
+using Newtonsoft.Json;
 
 namespace ScenarioEngine
 {
     public sealed class ScenarioStage
     {
-        [Serializable]
         private sealed class SavedStage
         {
             public List<StagedCharacter> Characters = new List<StagedCharacter>();
@@ -49,13 +48,13 @@ namespace ScenarioEngine
 
         public void Clear() => _characters.Clear();
 
-        public string ToJson() => _characters.Count == 0 ? null : JsonUtility.ToJson(new SavedStage { Characters = _characters });
+        public string ToJson() => _characters.Count == 0 ? null : JsonConvert.SerializeObject(new SavedStage { Characters = _characters });
 
         public void LoadFromJson(string json)
         {
             _characters.Clear();
             if (string.IsNullOrEmpty(json)) return;
-            SavedStage saved = JsonUtility.FromJson<SavedStage>(json);
+            SavedStage saved = JsonConvert.DeserializeObject<SavedStage>(json);
             if (saved?.Characters == null) return;
             foreach (StagedCharacter character in saved.Characters)
             {
@@ -71,7 +70,7 @@ namespace ScenarioEngine
                 LoadFromJson(json);
                 return true;
             }
-            catch (ArgumentException)
+            catch (JsonException)
             {
                 _characters.Clear();
                 return false;
