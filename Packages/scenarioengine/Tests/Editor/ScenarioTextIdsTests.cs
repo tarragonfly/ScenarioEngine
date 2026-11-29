@@ -64,9 +64,10 @@ namespace ScenarioEngine.Editor.Tests
             ScenarioTextIds.Apply(commands);
             string[] expected = Ids(document.Commands);
             Assert.That(Ids(commands), Is.EqualTo(expected));
-            Assert.That(expected.Distinct().Count(), Is.EqualTo(4));
-            Assert.That(expected[1], Is.EqualTo(expected[0] + "_2"));
-            Assert.That(expected[3], Is.EqualTo(expected[2] + "_2"));
+            Assert.That(expected.Distinct().Count(), Is.EqualTo(2));
+            Assert.That(expected[1], Is.EqualTo(expected[0]));
+            Assert.That(expected[3], Is.EqualTo(expected[2]));
+            Assert.That(ScenarioTextIds.Validate(commands, out string error), Is.True, error);
             Assert.That(((CommandTextDialogue)commands[0]).StableLineId, Is.Null);
             ScenarioDatabase database = ScriptableObject.CreateInstance<ScenarioDatabase>();
             _created.Add(database);
@@ -83,7 +84,7 @@ namespace ScenarioEngine.Editor.Tests
             string[] moved = Ids(ScenarioTextParser.ParseDocument("// note\r\nNAR: Two\r\n@delay 1\r\n@dialogue text:One speaker:NAR", "test").Commands);
             Assert.That(moved, Is.EqualTo(new[] { initial[1], initial[0] }));
             Assert.That(Ids(ScenarioTextParser.ParseDocument("NAR: Rewritten", "test").Commands)[0], Is.Not.EqualTo(initial[0]));
-            Assert.That(Ids(ScenarioTextParser.ParseDocument("OTHER: One", "test").Commands)[0], Is.Not.EqualTo(initial[0]));
+            Assert.That(Ids(ScenarioTextParser.ParseDocument("OTHER: One", "test").Commands)[0], Is.EqualTo(initial[0]));
             Assert.That(Ids(ScenarioTextParser.ParseDocument("NAR: One\nNAR: Two", "test").Commands), Is.EqualTo(initial));
             CultureInfo previous = CultureInfo.CurrentCulture;
             try
@@ -92,6 +93,17 @@ namespace ScenarioEngine.Editor.Tests
                 Assert.That(Ids(ScenarioTextParser.ParseDocument("NAR: One\nNAR: Two", "test").Commands), Is.EqualTo(initial));
             }
             finally { CultureInfo.CurrentCulture = previous; }
+        }
+
+        [Test]
+        public void ContentIds_HashTheTextWithEmptyPlaceholdersAsFnv1a64()
+        {
+            string[] ids = Ids(ScenarioTextParser.ParseDocument(
+                "NAR: a\nNAR: Hello {name}!\nNAR: Hello {title}!\nNAR: Hello {{name}}!", "test").Commands);
+            Assert.That(ids, Has.Length.EqualTo(4));
+            Assert.That(ids[0], Is.EqualTo(ScenarioTextIds.DialogueContentIdPrefix + "af63dc4c8601ec8c"));
+            Assert.That(ids[2], Is.EqualTo(ids[1]));
+            Assert.That(ids[3], Is.Not.EqualTo(ids[1]));
         }
 
         [Test]
@@ -166,8 +178,8 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(relabelled.UnavailableReasonLineId, Is.EqualTo(original.UnavailableReasonLineId));
             Assert.That(newReason.LabelLineId, Is.EqualTo(original.LabelLineId));
             Assert.That(newReason.UnavailableReasonLineId, Is.Not.EqualTo(original.UnavailableReasonLineId));
-            Assert.That(original.LabelLineId, Does.StartWith("auto_choice_label_"));
-            Assert.That(original.UnavailableReasonLineId, Does.StartWith("auto_choice_reason_"));
+            Assert.That(original.LabelLineId, Does.StartWith(ScenarioTextIds.ChoiceLabelContentIdPrefix));
+            Assert.That(original.UnavailableReasonLineId, Does.StartWith(ScenarioTextIds.ChoiceReasonContentIdPrefix));
         }
 
         [Test]

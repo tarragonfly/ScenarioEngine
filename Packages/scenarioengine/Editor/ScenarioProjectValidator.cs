@@ -581,7 +581,7 @@ namespace ScenarioEngine.Editor
         {
             if (string.IsNullOrWhiteSpace(dialogue.LineId))
                 pass.Report("SCN-LINE-ID-MISSING", "The automatic line ID could not be calculated.");
-            else if (!lineIds.Add(dialogue.LineId))
+            else if (!string.IsNullOrWhiteSpace(dialogue.StableLineId) && !lineIds.Add(dialogue.LineId))
                 pass.Report("SCN-LINE-ID-DUPLICATE", $"Line ID '{dialogue.LineId}' is duplicated in scenario '{pass.ScenarioId}'.");
         }
 

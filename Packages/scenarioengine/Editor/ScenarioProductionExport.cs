@@ -13,7 +13,7 @@ namespace ScenarioEngine.Editor
 {
     public static class ScenarioProductionExport
     {
-        public const string FormatVersion = "4";
+        public const string FormatVersion = "5";
 
         [MenuItem("Tools/Scenario Engine/Export Production Reports")]
         public static void ExportFromMenu()
@@ -135,8 +135,8 @@ namespace ScenarioEngine.Editor
                         "\n\nSorted by scenario ID (ordinal); script/line rows retain authored command/choice order. No timestamps. UTF-8 without BOM.\n" +
                         "Reference rows sort by source, command, target, edge kind and label. Locations refer to the source of the edge.\n" +
                         "CSV uses quoted fields and LF records. Import columns as text. Command indices are zero-based.\n" +
-                        "Line identity is (scenario, kind, line_id); it is never a command index.\n" +
-                        "id_mode is Content for automatically calculated IDs and Stable for explicit permanent IDs. Content IDs can change with edits or reordered repetitions.\n" +
+                        "line_id is never a command index. Rows with the same scenario, kind and Content line_id have identical text and share one ID.\n" +
+                        "id_mode is Content for IDs calculated from the text and Stable for explicit permanent IDs. A Content ID hashes the text with each {...} placeholder as {}, without the speaker, so it changes when that text changes.\n" +
                         "Counts use whitespace-delimited source tokens, including markup; not locale-aware linguistic counts.\n" +
                         "characters.csv gives speaker usage/counts by scenario. Choice labels have no speaker. Reasons are not counted as dialogue.\n" +
                         "Candidates only have no incoming scenario edges; external entry points are not modeled.\n" +
@@ -389,7 +389,7 @@ namespace ScenarioEngine.Editor
         {
             return (value ?? string.Empty).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
                 .Replace("\\", "\\\\").Replace("|", "&#124;").Replace("*", "\\*").Replace("_", "\\_")
-                .Replace("[", "\\[").Replace("]", "\\]").Replace("`", "\\`")
+                .Replace("[", "\\[").Replace("]", "\\]").Replace("`", "\\`").Replace("~", "\\~")
                 .Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "<br>");
         }
     }

@@ -215,7 +215,8 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(scenario.Commands[0], Is.Not.SameAs(scenario.Commands[1]));
             Assert.That(ScenarioTextIds.Validate(scenario.Commands, out string error), Is.True, error);
             List<string> ids = ScenarioTextIds.GetLocations(scenario.Commands).ConvertAll(item => item.Id);
-            Assert.That(new HashSet<string>(ids).Count, Is.EqualTo(4));
+            Assert.That(new HashSet<string>(ids).Count, Is.EqualTo(stable ? 4 : 2),
+                "Repaired permanent IDs are unique; copied text without one shares its content ID.");
             List<ChoiceEntry> options = ((CommandChoice)scenario.Commands[2]).Choices;
             Assert.That(options.ConvertAll(option => option.ChoiceId), Is.EqualTo(new[] { "Repeat", "Repeat" }),
                 "Repair renumbers copied line IDs only; a copied gameplay choice ID is left for validation to report.");

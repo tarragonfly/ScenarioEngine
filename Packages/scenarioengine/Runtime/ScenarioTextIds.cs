@@ -1,59 +1,88 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Text;
 
 namespace ScenarioEngine
 {
-    /// <summary>
-    /// Calculates occurrence-specific localization line IDs without modifying authored stable IDs.
-    /// Gameplay choice IDs (<see cref="ChoiceEntry.ChoiceId"/>) are authored and are not line IDs.
-    /// </summary>
     public static class ScenarioTextIds
     {
         public const string DialogueKind = "Dialogue";
         public const string ChoiceLabelKind = "ChoiceLabel";
         public const string ChoiceReasonKind = "ChoiceReason";
 
+        public const string DialogueContentIdPrefix = "~l.";
+        public const string ChoiceLabelContentIdPrefix = "~c.";
+        public const string ChoiceReasonContentIdPrefix = "~r.";
+
+        private const ulong Fnv1a64OffsetBasis = 14695981039346656037UL;
+        private const ulong Fnv1a64Prime = 1099511628211UL;
+
         public static void Apply(IReadOnlyList<CommandBase> commands)
         {
             if (commands == null) return;
-            Dictionary<string, int> occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (CommandBase command in commands)
             {
                 if (command is CommandTextDialogue dialogue)
-                    dialogue.ContentLineId = CalculateOccurrenceId("auto_line_", dialogue.SpeakerId, dialogue.DialogueLine, occurrences);
+                    dialogue.ContentLineId = CalculateContentId(DialogueContentIdPrefix, dialogue.DialogueLine);
                 if (command is not CommandChoice choice || choice.Choices == null) continue;
                 foreach (ChoiceEntry option in choice.Choices)
                 {
                     if (option == null) continue;
-                    option.ContentLabelLineId = CalculateOccurrenceId("auto_choice_label_", option.Label, null, occurrences);
+                    option.ContentLabelLineId = CalculateContentId(ChoiceLabelContentIdPrefix, option.Label);
                     option.ContentUnavailableReasonLineId = HasReasonText(option)
-                        ? CalculateOccurrenceId("auto_choice_reason_", option.UnavailableReason, null, occurrences)
+                        ? CalculateContentId(ChoiceReasonContentIdPrefix, option.UnavailableReason)
                         : null;
                 }
             }
         }
 
-        private static string CalculateOccurrenceId(string prefix, string first, string second, Dictionary<string, int> occurrences)
+        private static string CalculateContentId(string prefix, string text)
         {
-            first ??= string.Empty;
-            second ??= string.Empty;
-            string id = prefix + ScenarioContentHash.Calculate(first.Length.ToString(CultureInfo.InvariantCulture) + ":" + first + second);
-            occurrences.TryGetValue(id, out int count);
-            occurrences[id] = ++count;
-            return count == 1 ? id : id + "_" + count.ToString(CultureInfo.InvariantCulture);
+            return prefix + Fnv1a64Hex(TextWithEmptyPlaceholders(text ?? string.Empty));
         }
 
-        /// <summary>A reason line exists only when there is reason text to translate.</summary>
+        private static string TextWithEmptyPlaceholders(string text)
+        {
+            if (!ScenarioPlaceholderText.ContainsBraces(text)) return text;
+            StringBuilder result = new StringBuilder(text.Length);
+            for (int index = 0; index < text.Length; index++)
+            {
+                int braceSpanEnd = ScenarioPlaceholderText.FindBraceSpanEnd(text, index);
+                if (braceSpanEnd < 0)
+                {
+                    result.Append(text[index]);
+                    continue;
+                }
+                bool isEscapedBrace = text[braceSpanEnd] == '{';
+                result.Append(isEscapedBrace ? "{{" : "{}");
+                index = braceSpanEnd;
+            }
+            return result.ToString();
+        }
+
+        private static string Fnv1a64Hex(string text)
+        {
+            ulong hash = Fnv1a64OffsetBasis;
+            foreach (byte value in Encoding.UTF8.GetBytes(text))
+            {
+                hash ^= value;
+                hash *= Fnv1a64Prime;
+            }
+            return hash.ToString("x16");
+        }
+
         public static bool HasReasonText(ChoiceEntry option) => !string.IsNullOrEmpty(option?.UnavailableReason);
 
         public static bool Validate(IReadOnlyList<CommandBase> commands, out string error)
         {
             error = null;
-            HashSet<string> used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> usedStableIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ScenarioTextId item in GetLocations(commands))
             {
-                if (string.IsNullOrWhiteSpace(item.Id) || !used.Add(item.Kind + ":" + item.Id))
+                bool missing = string.IsNullOrWhiteSpace(item.Id);
+                bool repeatedStableId = !missing && !string.IsNullOrWhiteSpace(GetStableId(commands, item)) &&
+                                        !usedStableIds.Add(item.Kind + ":" + item.Id);
+                if (missing || repeatedStableId)
                 {
                     error = "A narrative ID is missing or duplicated. The saved source must finish automatic ID repair before use.";
                     return false;
@@ -102,7 +131,6 @@ namespace ScenarioEngine
         }
     }
 
-    /// <summary>A localization line ID and its location in the current parsed scenario.</summary>
     public sealed class ScenarioTextId
     {
         public string Kind;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Content line IDs, used for text without a `|#ID|` marker, hash only the text. The speaker isn't part of the hash, and each `{...}` placeholder is hashed as `{}`. Escaped `{{` braces stay literal.
+- Identical text in a scenario shares one content ID. Repeats no longer get `_2`, `_3` suffixes. Validation and `ScenarioTextIds.Validate` report duplicates for stable IDs only.
+- Content IDs are a 64-bit FNV-1a hash of the UTF-8 text, written as 16 lowercase hex digits after `~l.` (dialogue), `~c.` (choice label) or `~r.` (unavailable reason), for example `~l.af63dc4c8601ec8c`. They replace the SHA-256 IDs with `auto_line_`, `auto_choice_label_` and `auto_choice_reason_` prefixes.
+- Breaking: every content ID changes. Translation tables, clip mappings and other data keyed on the old IDs need to be rebuilt. Stable IDs don't change.
+- Production reports use format version 5. `script.md` escapes `~`.
+
 ## 0.2.0 - 2026-11-28
 
 - `CommandChoice.NestsTarget`, written `nest:true` on the first `@choice` line of a group: the picked option's scenario plays, then the scenario continues after the choice. Save restore, Test From Selected Step, validation and the Scenario Editor choice card support it. Validation treats its targets as nest edges for the cycle and nesting depth rules.

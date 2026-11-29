@@ -113,7 +113,7 @@ namespace ScenarioEngine.Editor.Tests
 
                 yield return WaitForLookupRefresh(() => database.SoScenarios.ContainsKey("AssetDraft"));
 
-                Assert.That(unprepared.LineId, Does.StartWith("auto_line_"));
+                Assert.That(unprepared.LineId, Does.StartWith(ScenarioTextIds.DialogueContentIdPrefix));
                 Assert.That(ScenarioProjectIndex.Current.Diagnostics.Exists(item => item.Code == "SCN-LINE-ID-MISSING"), Is.False);
                 ScenarioValidationResult fullCheck = ScenarioBuildValidator.ValidateProject(updateDatabase: false);
                 Assert.That(unprepared.StableLineId, Is.Null.Or.Empty, "Import must not opt content into permanent IDs.");
@@ -273,12 +273,13 @@ namespace ScenarioEngine.Editor.Tests
         {
             ScenarioTextDocument document = ScenarioTextParser.ParseDocument(
                 "@dialogue id:hello speaker:NAR text:One\n@dialogue id:HELLO speaker:NAR text:Two\n" +
-                "@choice id:agree label:Yes target:End\nNAR: Legacy\n@choice id:AGREE label:Again target:End", "test");
+                "@choice id:agree label:Yes target:End\nNAR: Legacy\n@choice id:AGREE label:Again target:End\nNAR: Repeated\nNAR: Repeated", "test");
             ScenarioValidationResult result = new ScenarioValidationResult();
             ScenarioValidationPass pass = new ScenarioValidationPass("test", "test.scn", result,
                 result.References, new Dictionary<string, VariableType>(), new ScenarioCastFacts { CharacterIds = { "NAR" } });
             ScenarioProjectValidator.ValidateCommands(pass, document.Commands, null);
-            Assert.That(result.Diagnostics.Exists(item => item.Code == "SCN-LINE-ID-DUPLICATE"), Is.True);
+            Assert.That(result.Diagnostics.FindAll(item => item.Code == "SCN-LINE-ID-DUPLICATE"), Has.Count.EqualTo(1),
+                "Only the repeated permanent ID is reported; identical unmarked lines share a content ID.");
             Assert.That(result.Diagnostics.Exists(item => item.Code == "SCN-CHOICE-ID-SCOPE"), Is.True);
             Assert.That(result.Diagnostics.Exists(item => item.Code == "SCN-LINE-ID-MISSING"), Is.False);
         }
@@ -313,7 +314,7 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(rows[0], Is.EqualTo("format_version,scenario,source_kind,path,command_index,kind,line_id,choice_id,speaker,text,target,condition,unavailable,id_mode"));
             Assert.That(Array.Exists(rows, row => row.Contains("\"ChoiceLabel\",\"4\",\"BuyMap\",\"\",\"Buy a map\",\"Market\",") && row.EndsWith("\"Stable\"")), Is.True, reports["lines.csv"]);
             Assert.That(Array.Exists(rows, row => row.Contains("\"ChoiceReason\",\"5\",\"BuyMap\",\"\",\"Needs gold\",\"Market\",") && row.EndsWith("\"Stable\"")), Is.True, reports["lines.csv"]);
-            Assert.That(Array.Exists(rows, row => row.Contains("\"ChoiceLabel\",\"auto_choice_label_") && row.Contains("\"\",\"\",\"Leave\",") &&
+            Assert.That(Array.Exists(rows, row => row.Contains("\"ChoiceLabel\",\"" + ScenarioTextIds.ChoiceLabelContentIdPrefix) && row.Contains("\"\",\"\",\"Leave\",") &&
                                                   row.EndsWith("\"Content\"")), Is.True, reports["lines.csv"]);
             Assert.That(Array.FindAll(rows, row => row.Contains("\"ChoiceReason\"")), Has.Length.EqualTo(1));
         }
@@ -355,7 +356,7 @@ namespace ScenarioEngine.Editor.Tests
                 validation, validation.References, new Dictionary<string, VariableType>(), new ScenarioCastFacts { CharacterIds = { "NAR" } });
             ScenarioProjectValidator.ValidateCommands(pass, new[] { dialogue }, null);
             Assert.That(validation.HasErrors, Is.False);
-            Assert.That(dialogue.LineId, Does.StartWith("auto_line_"));
+            Assert.That(dialogue.LineId, Does.StartWith(ScenarioTextIds.DialogueContentIdPrefix));
             Assert.That(dialogue.StableLineId, Is.Null);
         }
 
@@ -419,7 +420,7 @@ namespace ScenarioEngine.Editor.Tests
             index.Entries.Add(Entry("Legacy", ScenarioSourceKind.TextScenario,
                 ScenarioTextParser.ParseDocument("NAR: No identity yet", "Legacy").Commands));
             Assert.That(ScenarioProductionExport.TryGenerate(index, out SortedDictionary<string, string> files, out string error), Is.True, error);
-            Assert.That(files["lines.csv"], Does.Contain("auto_line_"));
+            Assert.That(files["lines.csv"], Does.Contain(ScenarioTextIds.DialogueContentIdPrefix));
             index.Diagnostics.Add(new ScenarioDiagnostic(ScenarioDiagnosticSeverity.Error, "SCN-TARGET", "Missing target"));
             Assert.That(ScenarioProductionExport.TryGenerate(index, out files, out error), Is.False);
             Assert.That(files, Is.Null);
