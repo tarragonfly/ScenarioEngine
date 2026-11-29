@@ -8,13 +8,11 @@ namespace ScenarioEngine
     internal sealed class ScenarioSaveStateValidator
     {
         private readonly int _saveCompatibilityVersion;
-        private readonly string _blackboardSchemaHash;
 
-        public ScenarioSaveStateValidator(ScenarioDatabase database, int saveCompatibilityVersion, string blackboardSchemaHash)
+        public ScenarioSaveStateValidator(ScenarioDatabase database, int saveCompatibilityVersion)
         {
             Database = database;
             _saveCompatibilityVersion = saveCompatibilityVersion;
-            _blackboardSchemaHash = blackboardSchemaHash;
         }
 
         private ScenarioDatabase Database { get; }
@@ -102,13 +100,10 @@ namespace ScenarioEngine
             return true;
         }
 
-        private bool TryValidateSavedBlackboard(SequencerState state, out string error)
+        private static bool TryValidateSavedBlackboard(SequencerState state, out string error)
         {
             if (!string.IsNullOrEmpty(state.BlackboardJson) && !ScenarioBlackboard.IsValidJson(state.BlackboardJson))
                 return Fail(out error, "Save state contains malformed blackboard JSON.");
-
-            if (!string.Equals(state.BlackboardSchemaHash, _blackboardSchemaHash, StringComparison.Ordinal))
-                return Fail(out error, "Save state blackboard schema is incompatible with the active preset or inferred variable types.");
 
             error = null;
             return true;

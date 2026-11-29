@@ -45,6 +45,14 @@
 - A nest command at a saved frame whose saved scenario is no longer one of its targets resumes after the nest command instead of failing the restore. Breaking: `CommandBase.FailSavedNestNotATarget(scenarioId)` is replaced by `SkipSavedNestedScenario(scenarioRunner, scenarioId)`. Call it from a custom `ResumeSavedNestAsync` override.
 - Restore no longer rejects a save whose saved index is past the end of its scenario or whose active command is no longer a dialogue line or choice.
 - The Scenario Editor's Test tab has Capture Save and Restore Save buttons. Capture a save while a test plays, edit and save the scenario, test again, and restore the save to see where it lands and which steps moved.
+- Restore merges the saved blackboard per variable. A changed preset default or variable type no longer rejects a save, and `SequencerState.BlackboardSchemaHash` is removed.
+  - `ScenarioBlackboard.WrittenKeys` holds the variables written during play. `Set`, `SetInt` and the other setters mark a variable written, also when the value equals its default. `ScenarioBlackboard.SetDefault` and `ScenarioBlackboardPreset.ApplyTo` write a default and mark the variable unwritten. `Remove` and `Clear` mark it unwritten.
+  - `ScenarioRunner.ApplyPreset` writes the runner's default preset as defaults and any other preset as written values, through the new `ScenarioBlackboardPreset.WriteValuesTo`.
+  - Each entry in `ToJson` output has a `Written` flag. `LoadFromJson` and `TryLoadFromJson` restore it, and an unwritten entry doesn't replace a variable the blackboard already holds. An entry without the flag counts as written.
+  - A written variable keeps its saved value, and an int saved in a variable that is now Float loads as a float. An unwritten variable takes the current preset default, or is left unset when the preset has no entry for it. A variable added to the preset gets its default.
+  - Restore discards a written variable that the preset no longer declares and no scenario sets. `ScenarioRunResult.DiscardedVariables` lists each key.
+  - A written variable whose type changed is reset to its new preset default, or left unset when it has no preset entry. `ScenarioRunResult.ResetVariables` lists each one as a `ScenarioResetVariable`.
+  - The editor and development builds log each discarded and reset variable.
 - Breaking: `SequencerState.CurrentVersion` is 9. Saves from version 8 are rejected.
 
 ## 0.2.0 - 2026-11-28

@@ -104,7 +104,6 @@ namespace ScenarioEngine
         public List<ScenarioFrame> CallStack = new List<ScenarioFrame>();
         public List<ScenarioInvocationCount> InvocationCounts = new List<ScenarioInvocationCount>();
 
-        public string BlackboardSchemaHash;
         public string BlackboardJson;
         public List<ScenarioDecision> DecisionHistory = new List<ScenarioDecision>();
         public uint RandomState;
@@ -123,8 +122,7 @@ namespace ScenarioEngine
         {
             SequencerState copy = (SequencerState)MemberwiseClone();
             copy.CallStack = CallStack?.ConvertAll(frame => frame?.Clone());
-            copy.InvocationCounts = InvocationCounts?.ConvertAll(count => count?.Clone());
-            copy.DecisionHistory = DecisionHistory?.ConvertAll(decision => decision?.Clone());
+            copy.InvocationCounts = InvocationCounts?.ConvertAll(count => count?.Clone());            copy.DecisionHistory = DecisionHistory?.ConvertAll(decision => decision?.Clone());
             copy.SceneEffects = SceneEffects?.ConvertAll(effect => effect?.Clone());
             return copy;
         }

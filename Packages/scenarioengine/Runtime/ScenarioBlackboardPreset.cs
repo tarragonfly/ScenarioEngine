@@ -65,30 +65,32 @@ public class BlackboardPresetEntry
     };
 }
 
-/// <summary>
-/// ScriptableObject that defines the project-wide blackboard variable schema and defaults.
-/// Wire one up on <see cref="ScenarioRunner"/> to pre-populate the blackboard
-/// at the start of every play session, before any scenario runs.
-/// A subsequent <see cref="ScenarioBlackboard.LoadFromJson"/> call will overwrite
-/// individual keys with saved data, leaving unmodified keys at their preset defaults.
-/// </summary>
 [CreateAssetMenu(fileName = "NewBlackboardPreset", menuName = "Scenario Engine/Blackboard Preset")]
 public class ScenarioBlackboardPreset : ScriptableObject
 {
     [Header("Variable Schema And Defaults")]
-    [InfoBox("This asset is the authoritative variable schema for scenario validation and completion. Values are written to the blackboard at session start; saved game data then overwrites individual keys.")]
+    [InfoBox("This asset is the authoritative variable schema for scenario validation and completion. Values are written to the blackboard at session start. A loaded save keeps the variables the player's game wrote and takes these defaults for the rest.")]
 #if UNITY_EDITOR
     [ErrorIf(nameof(HasEmptyOrDuplicateKeys), "One or more keys are empty or duplicated.")]
 #endif
     public List<BlackboardPresetEntry> Entries = new List<BlackboardPresetEntry>();
 
-    /// <summary>Writes all entries to <paramref name="blackboard"/>. Entries with null or whitespace keys are silently skipped.</summary>
     public void ApplyTo(ScenarioBlackboard blackboard)
     {
-        if (blackboard == null || Entries == null) return;
+        if (blackboard != null) WriteEntries(blackboard.SetDefault);
+    }
+
+    public void WriteValuesTo(ScenarioBlackboard blackboard)
+    {
+        if (blackboard != null) WriteEntries(blackboard.Set);
+    }
+
+    private void WriteEntries(Action<string, object> write)
+    {
+        if (Entries == null) return;
         foreach (BlackboardPresetEntry entry in Entries)
         {
-            if (!string.IsNullOrWhiteSpace(entry?.Key)) blackboard.Set(entry.Key, entry.TypedValue);
+            if (!string.IsNullOrWhiteSpace(entry?.Key)) write(entry.Key, entry.TypedValue);
         }
     }
 
@@ -109,8 +111,6 @@ public class ScenarioBlackboardPreset : ScriptableObject
         return false;
     }
 
-    /// <summary>Validates a preview override against this authoritative schema.</summary>
-    /// <param name="getInferredType">Type of a variable that scenarios introduce without a preset entry; null when unknown.</param>
     public bool TryValidateOverride(ScenarioVariableOverride value, out string error,
         Func<string, VariableType?> getInferredType = null)
     {

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading;
 
 using Cysharp.Threading.Tasks;
@@ -64,7 +63,7 @@ namespace ScenarioEngine
 
         [SerializeField,
          Tooltip(
-             "Optional. Default variable values written to the blackboard at session start, before any scenario runs. Saved game data applied afterward will overwrite individual keys.")]
+             "Optional. Default variable values written to the blackboard at session start, before any scenario runs. A loaded save keeps the variables the player's game wrote and takes these defaults for the rest.")]
         private ScenarioBlackboardPreset _defaultPreset;
 
         /// <summary>The preset currently wired to this engine, if any.</summary>
@@ -154,14 +153,11 @@ namespace ScenarioEngine
             return true;
         }
 
-        /// <summary>
-        /// Applies <paramref name="preset"/> on top of the current blackboard state.
-        /// Existing keys not present in the preset are left untouched.
-        /// Pass null to no-op.
-        /// </summary>
         public void ApplyPreset(ScenarioBlackboardPreset preset)
         {
-            if (preset != null) preset.ApplyTo(Blackboard);
+            if (preset == null) return;
+            if (preset == _defaultPreset) preset.ApplyTo(Blackboard);
+            else preset.WriteValuesTo(Blackboard);
         }
 
         public void SetCommandPreparer(ICommandPreparer commandPreparer)
@@ -549,37 +545,6 @@ namespace ScenarioEngine
             command.OwnerScenario = scenario;
             command.OwnerScenarioId = scenario.ScenarioId;
             command.CommandIndex = commandIndex;
-        }
-
-        /// <summary>Preset entries plus inferred variable types, so a changed type rejects old engineering saves.</summary>
-        private string GetBlackboardSchemaHash()
-        {
-            StringBuilder builder = new System.Text.StringBuilder();
-            if (_defaultPreset != null && _defaultPreset.Entries != null)
-            {
-                List<BlackboardPresetEntry> entries = new List<BlackboardPresetEntry>(_defaultPreset.Entries);
-                entries.Sort(static (left, right) => string.Compare(left?.Key, right?.Key, StringComparison.Ordinal));
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    BlackboardPresetEntry entry = entries[i];
-                    if (entry == null) continue;
-                    builder.Append(entry.Key).Append(':').Append((int)entry.Type).Append(':').Append(entry.Value).Append(';');
-                }
-            }
-
-            if (InferredVariables != null && InferredVariables.Count > 0)
-            {
-                List<InferredVariable> inferred = new List<InferredVariable>(InferredVariables);
-                inferred.Sort(static (left, right) => string.Compare(left?.Key, right?.Key, StringComparison.Ordinal));
-                builder.Append("\ninferred:");
-                for (int i = 0; i < inferred.Count; i++)
-                {
-                    if (inferred[i] == null) continue;
-                    builder.Append(inferred[i].Key).Append(':').Append((int)inferred[i].Type).Append(';');
-                }
-            }
-
-            return ScenarioContentHash.Calculate(builder.ToString());
         }
 
         private static void InvokeSafely<T>(Action<T> callbacks, T value, string eventName)

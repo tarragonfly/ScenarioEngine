@@ -66,6 +66,9 @@ namespace ScenarioEngine.Tests
             _runner = runnerObject.AddComponent<ScenarioRunner>();
             _database = ScriptableObject.CreateInstance<ScenarioDatabase>();
             _created.Add(_database);
+            _database.InferredVariables.Add(new InferredVariable { Key = "SequenceRoll", Type = VariableType.Int });
+            _database.InferredVariables.Add(new InferredVariable { Key = "SequenceTalked", Type = VariableType.Bool });
+            _database.InferredVariables.Add(new InferredVariable { Key = "SequencePicked", Type = VariableType.Bool });
             _runner.Database = _database;
             AddNarrator();
             AddScenarios();

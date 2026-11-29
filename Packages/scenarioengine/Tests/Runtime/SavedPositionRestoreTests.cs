@@ -32,6 +32,7 @@ namespace ScenarioEngine.Tests
             _created.Add(_database);
             _database.Characters = TestCharacterCasts.With(new CharacterRecord("NAR", "NAR"));
             _created.Add(_database.Characters);
+            _database.InferredVariables.Add(new InferredVariable { Key = "Gold", Type = VariableType.Int });
             _runner.Database = _database;
             _runner.SetCommandPreparer(new EmptyCommandPreparer());
         }

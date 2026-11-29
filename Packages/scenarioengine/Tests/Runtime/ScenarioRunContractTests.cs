@@ -166,7 +166,6 @@ namespace ScenarioEngine.Tests
             switch (corruption)
             {
                 case "version1": state.Version = 1; break;
-                // Format 4 stored content-derived choice IDs; format 5 stores authored, optional ones.
                 case "version4": state.Version = 4; break;
                 case "database": state.DatabaseIdentity = "FixOther"; break;
                 case "counts": state.InvocationCounts.Add(new ScenarioInvocationCount { ScenarioId = "FixSave", Count = -1 }); break;
@@ -212,6 +211,7 @@ namespace ScenarioEngine.Tests
         {
             int earlierCommandRuns = 0;
             int targets = 0;
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixValue", Type = VariableType.Int });
             NewScenarioInDatabase("FixTarget", new CallbackCommand((runner, _) =>
             {
                 Assert.That(runner.IsRestoring, Is.False);
@@ -719,6 +719,8 @@ namespace ScenarioEngine.Tests
         {
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixGold", Type = VariableType.Int });
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixHasMap", Type = VariableType.Bool });
             int goldSeenByTarget = -1;
             NewScenarioInDatabase("FixShop", new CallbackCommand((runner, _) =>
             {
@@ -806,23 +808,118 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
-        public async Task Restore_RejectsSaveWhenAnInferredVariableTypeChanged()
+        public async Task Restore_KeepsWrittenVariablesAndTakesCurrentDefaultsForTheRest()
         {
-            AddNarrator();
-            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            ScenarioBlackboardPreset preset = UseDefaultPreset(
+                new BlackboardPresetEntry { Key = "FixGold", Type = VariableType.Int, IntValue = 10 },
+                new BlackboardPresetEntry { Key = "FixScore", Type = VariableType.Int },
+                new BlackboardPresetEntry { Key = "FixLevel", Type = VariableType.Int, IntValue = 1 },
+                new BlackboardPresetEntry { Key = "FixOld", Type = VariableType.Bool, BoolValue = true },
+                new BlackboardPresetEntry { Key = "FixKind", Type = VariableType.Int });
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixInferred", Type = VariableType.Int });
+            SequencerState saved = await CaptureAtCheckpointAsync(Set("FixGold=10; FixScore=7; FixOld=false; FixKind=4; FixInferred=5"));
+            ScenarioBlackboard savedBlackboard = new ScenarioBlackboard();
+            Assert.That(savedBlackboard.TryLoadFromJson(saved.BlackboardJson, true, out string loadError), Is.True, loadError);
+            Assert.That(savedBlackboard.WrittenKeys, Is.EquivalentTo(new[] { "FixGold", "FixInferred", "FixKind", "FixOld", "FixScore" }));
+
+            preset.Entries[0].IntValue = 50;
+            preset.Entries[1].IntValue = 3;
+            preset.Entries[2].IntValue = 2;
+            preset.Entries.RemoveAt(3);
+            preset.Entries[3].Type = VariableType.String;
+            preset.Entries[3].StringValue = "none";
+            preset.Entries.Add(new BlackboardPresetEntry { Key = "FixNew", Type = VariableType.String, StringValue = "hi" });
+            ScenarioRunResult restored = await RestoreThroughCheckpointAsync(saved);
+
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
+            ScenarioBlackboard blackboard = _runner.Blackboard;
+            Assert.That(blackboard.GetInt("FixGold"), Is.EqualTo(10), "A variable written back to its default keeps the saved value.");
+            Assert.That(blackboard.GetInt("FixScore"), Is.EqualTo(7));
+            Assert.That(blackboard.GetInt("FixInferred"), Is.EqualTo(5));
+            Assert.That(blackboard.GetInt("FixLevel"), Is.EqualTo(2), "An unwritten variable takes the current default.");
+            Assert.That(blackboard.GetString("FixNew"), Is.EqualTo("hi"));
+            Assert.That(blackboard.Has("FixOld"), Is.False, "A variable no longer defined is discarded.");
+            Assert.That(restored.DiscardedVariables, Is.EqualTo(new[] { "FixOld" }));
+            Assert.That(blackboard.GetString("FixKind"), Is.EqualTo("none"));
+            Assert.That(restored.ResetVariables.Select(reset => (reset.Key, reset.SavedType, reset.CurrentType)),
+                Is.EqualTo(new[] { ("FixKind", VariableType.Int, VariableType.String) }));
+            Assert.That(blackboard.WrittenKeys, Is.EquivalentTo(new[] { "FixGold", "FixScore", "FixInferred" }));
+        }
+
+        [Test]
+        public async Task Restore_ResetsAWrittenVariableWhoseInferredTypeChanged()
+        {
             _database.InferredVariables.Add(new InferredVariable { Key = "FixGold", Type = VariableType.Int });
-            SoScenario source = NewScenarioInDatabase("FixSaved", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
-            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
-            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
-            await _runner.StopScenarioAsync();
-            await active;
+            SequencerState saved = await CaptureAtCheckpointAsync(Set("FixGold=10"));
 
-            _database.InferredVariables[0].Type = VariableType.Float;
-            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("inferred variable types"));
-            ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);
+            _database.InferredVariables[0].Type = VariableType.Bool;
+            ScenarioRunResult restored = await RestoreThroughCheckpointAsync(saved);
 
-            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
+            Assert.That(_runner.Blackboard.Has("FixGold"), Is.False, "An inferred variable has no default, so it is left unset.");
+            Assert.That(restored.ResetVariables.Select(reset => reset.Key), Is.EqualTo(new[] { "FixGold" }));
+        }
+
+        [Test]
+        public async Task Restore_KeepsAnIntWrittenToAFloatVariable()
+        {
+            UseDefaultPreset(new BlackboardPresetEntry { Key = "FixAffinity", Type = VariableType.Float, FloatValue = 0.5f });
+            _runner.Blackboard.SetInt("FixAffinity", 3);
+            SequencerState saved = await CaptureAtCheckpointAsync();
+
+            ScenarioRunResult restored = await RestoreThroughCheckpointAsync(saved);
+
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
+            Assert.That(_runner.Blackboard.Variables["FixAffinity"], Is.EqualTo(3f));
+            Assert.That(restored.ResetVariables, Is.Empty);
+        }
+
+        [Test]
+        public async Task Restore_KeepsValuesFromAPresetTheGameApplied()
+        {
+            UseDefaultPreset(new BlackboardPresetEntry { Key = "FixBonus", Type = VariableType.Int });
+            ScenarioBlackboardPreset hardMode = ScriptableObject.CreateInstance<ScenarioBlackboardPreset>();
+            _created.Add(hardMode);
+            hardMode.Entries.Add(new BlackboardPresetEntry { Key = "FixBonus", Type = VariableType.Int, IntValue = 5 });
+            _runner.ApplyPreset(hardMode);
+            SequencerState saved = await CaptureAtCheckpointAsync();
+
+            ScenarioRunResult restored = await RestoreThroughCheckpointAsync(saved);
+
+            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
+            Assert.That(_runner.Blackboard.GetInt("FixBonus"), Is.EqualTo(5));
+        }
+
+        [Test]
+        public void Blackboard_JsonKeepsWrittenFlagsAndLeavesCurrentDefaultsInPlace()
+        {
+            ScenarioBlackboard saved = new ScenarioBlackboard();
+            saved.SetDefault("FixLevel", 1);
+            saved.SetInt("FixGold", 9);
+            ScenarioBlackboard loaded = new ScenarioBlackboard();
+            loaded.SetDefault("FixLevel", 2);
+
+            loaded.LoadFromJson(saved.ToJson());
+
+            Assert.That(loaded.GetInt("FixLevel"), Is.EqualTo(2), "A saved default doesn't replace the current one.");
+            Assert.That(loaded.GetInt("FixGold"), Is.EqualTo(9));
+            Assert.That(loaded.WrittenKeys, Is.EquivalentTo(new[] { "FixGold" }));
+        }
+
+        [Test]
+        public void Blackboard_PresetDefaultsAndRemovedVariablesDoNotCountAsWritten()
+        {
+            ScenarioBlackboard blackboard = new ScenarioBlackboard();
+            blackboard.SetDefault("FixDefault", 1);
+            blackboard.SetInt("FixWritten", 1);
+            blackboard.SetInt("FixRemoved", 1);
+            blackboard.Remove("FixRemoved");
+            blackboard.SetInt("FixReset", 2);
+            blackboard.SetDefault("FixReset", 0);
+
+            Assert.That(blackboard.WrittenKeys, Is.EquivalentTo(new[] { "FixWritten" }));
+            blackboard.Clear();
+            Assert.That(blackboard.WrittenKeys, Is.Empty);
         }
 
         [TestCase(12, false, "FixRich")]
@@ -875,6 +972,8 @@ namespace ScenarioEngine.Tests
         {
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixFirst", Type = VariableType.Int });
+            _database.InferredVariables.Add(new InferredVariable { Key = "FixSecond", Type = VariableType.Int });
             SoScenario source = NewScenarioInDatabase("FixDice", Set("FixFirst = random(1, 1000)"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" },
                 Set("FixSecond = random(1, 1000)"));
@@ -897,6 +996,40 @@ namespace ScenarioEngine.Tests
             Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
             Assert.That(_runner.Blackboard.GetInt("FixFirst"), Is.EqualTo(firstRoll), "Restore never rolls the saved @set again.");
             Assert.That(_runner.Blackboard.GetInt("FixSecond"), Is.EqualTo(secondRoll));
+        }
+
+        private ScenarioBlackboardPreset UseDefaultPreset(params BlackboardPresetEntry[] entries)
+        {
+            ScenarioBlackboardPreset preset = ScriptableObject.CreateInstance<ScenarioBlackboardPreset>();
+            _created.Add(preset);
+            preset.Entries.AddRange(entries);
+            SetSerializedField(_runner, "_defaultPreset", preset);
+            _runner.ApplyPreset(preset);
+            return preset;
+        }
+
+        private async Task<SequencerState> CaptureAtCheckpointAsync(params CommandBase[] commandsBeforeCheckpoint)
+        {
+            AddNarrator();
+            List<CommandBase> commands = new List<CommandBase>(commandsBeforeCheckpoint)
+            {
+                new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" },
+            };
+            SoScenario source = NewScenarioInDatabase("FixCheckpoint", commands.ToArray());
+            UniTaskCompletionSource never = new UniTaskCompletionSource();
+            _runner.OnDialogueRequested = (_, _, _, ct) => never.Task.AttachExternalCancellation(ct);
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
+            await _runner.StopScenarioAsync();
+            await active;
+            return capture.State;
+        }
+
+        private async Task<ScenarioRunResult> RestoreThroughCheckpointAsync(SequencerState saved)
+        {
+            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            return await _runner.RestoreStateAsync(saved);
         }
 
         private void AddNarrator()
@@ -954,7 +1087,6 @@ namespace ScenarioEngine.Tests
             DatabaseIdentity = _database.DatabaseIdentity,
             RenameLogDigest = _database.DigestOfRenames(0),
             SaveCompatibilityVersion = 1,
-            BlackboardSchemaHash = ScenarioContentHash.Calculate(string.Empty),
             BlackboardJson = "[]",
             CallStack = new List<ScenarioFrame>
             {

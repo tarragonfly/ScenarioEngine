@@ -27,6 +27,19 @@ namespace ScenarioEngine
         public string Message;
         public string ExceptionDetails;
         public List<ScenarioMovedFrame> MovedFrames = new List<ScenarioMovedFrame>();
+        public List<ScenarioResetVariable> ResetVariables = new List<ScenarioResetVariable>();
+        public List<string> DiscardedVariables = new List<string>();
+    }
+
+    [Serializable]
+    public sealed class ScenarioResetVariable
+    {
+        public string Key;
+        public VariableType SavedType;
+        public VariableType CurrentType;
+
+        public override string ToString() =>
+            $"Saved variable '{Key}' was {VariableTypes.Name(SavedType)} and is now {VariableTypes.Name(CurrentType)}. It takes its preset default, or stays unset without a preset entry.";
     }
 
     public enum ScenarioFrameMoveReason

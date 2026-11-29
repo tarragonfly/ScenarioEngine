@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 
 using Cysharp.Threading.Tasks;
@@ -8,7 +10,6 @@ using UnityEngine;
 
 namespace ScenarioEngine
 {
-    // Replays the setup before a Test From Selected Step, answering choices from stored test decisions.
     public partial class ScenarioRunner
     {
         private async UniTask ExecutePreviewSetupCommandAsync(IScenario scenario, int commandIndex,
@@ -106,16 +107,11 @@ namespace ScenarioEngine
                 BlockPreviewSetup(scenario.ScenarioId, commandIndex, "The setup choice target is unavailable.");
         }
 
-        /// <summary>
-        /// Where this setup choice happens: scenario, visit and command, plus hashes of the content
-        /// and of the blackboard, random and call-stack state a stored decision must match.
-        /// </summary>
         private ScenarioPreviewDecision CaptureSetupChoiceLocation(IScenario scenario, int commandIndex, string rootRevision)
         {
-            System.Text.StringBuilder state = new System.Text.StringBuilder(GetBlackboardSchemaHash());
+            StringBuilder state = new StringBuilder(HashVariableDefinitions());
             state.Append('\n').Append(Blackboard.ToJson());
-            // A different seed rolls different numbers, so a stored decision is stale like any other state change.
-            state.Append("\nrandom:").Append(_random.State.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            state.Append("\nrandom:").Append(_random.State.ToString(CultureInfo.InvariantCulture));
             for (int index = 0; index < _currentStack.Count; index++)
             {
                 ScenarioFrame frame = _currentStack[index];
@@ -134,7 +130,35 @@ namespace ScenarioEngine
             };
         }
 
-        /// <summary>Stored decision for this visit; duplicates set the question's message instead of picking one.</summary>
+        private string HashVariableDefinitions()
+        {
+            StringBuilder builder = new StringBuilder();
+            if (_defaultPreset != null && _defaultPreset.Entries != null)
+            {
+                List<BlackboardPresetEntry> entries = new List<BlackboardPresetEntry>(_defaultPreset.Entries);
+                entries.Sort(static (left, right) => string.Compare(left?.Key, right?.Key, StringComparison.Ordinal));
+                foreach (BlackboardPresetEntry entry in entries)
+                {
+                    if (entry == null) continue;
+                    builder.Append(entry.Key).Append(':').Append((int)entry.Type).Append(':').Append(entry.Value).Append(';');
+                }
+            }
+
+            if (InferredVariables != null && InferredVariables.Count > 0)
+            {
+                List<InferredVariable> inferred = new List<InferredVariable>(InferredVariables);
+                inferred.Sort(static (left, right) => string.Compare(left?.Key, right?.Key, StringComparison.Ordinal));
+                builder.Append("\ninferred:");
+                foreach (InferredVariable variable in inferred)
+                {
+                    if (variable == null) continue;
+                    builder.Append(variable.Key).Append(':').Append((int)variable.Type).Append(';');
+                }
+            }
+
+            return ScenarioContentHash.Calculate(builder.ToString());
+        }
+
         private ScenarioPreviewDecision FindStoredSetupDecision(ScenarioPreviewChoice question, ScenarioPreviewDecision location)
         {
             ScenarioPreviewDecision decision = null;
@@ -158,10 +182,6 @@ namespace ScenarioEngine
                    decision.SourceRevisionHash != location.SourceRevisionHash || decision.SetupStateHash != location.SetupStateHash;
         }
 
-        /// <summary>
-        /// The resolved option the stored decision picked, or null with the question's message set
-        /// when the option is duplicated, missing, disabled or no longer leads to the same target.
-        /// </summary>
         private static ResolvedChoice MatchStoredDecisionToOptions(ScenarioPreviewChoice question,
             ScenarioPreviewDecision decision, List<ResolvedChoice> choices)
         {
@@ -169,7 +189,6 @@ namespace ScenarioEngine
             ResolvedChoice selected = null;
             foreach (ResolvedChoice option in choices)
             {
-                // Unnamed options are matched by position; the revision hashes above already reject edited content.
                 if (matchById ? option.ChoiceId != decision.ChoiceId : option.SourceIndex != decision.OptionIndex) continue;
                 if (selected != null)
                 {

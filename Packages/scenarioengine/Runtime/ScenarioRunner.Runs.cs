@@ -123,8 +123,7 @@ namespace ScenarioEngine
                 AllowHeadlessFallback = options != null && options.AllowHeadlessFallback,
             };
             SequencerState state = savedState?.Clone();
-            ScenarioSaveStateValidator saveStateValidator =
-                new ScenarioSaveStateValidator(Database, _saveCompatibilityVersion, GetBlackboardSchemaHash());
+            ScenarioSaveStateValidator saveStateValidator = new ScenarioSaveStateValidator(Database, _saveCompatibilityVersion);
             if (!saveStateValidator.TryValidateRenameLog(state, out string renameLogError))
                 return UniTask.FromResult(RejectOperation(null, -1, "restore", renameLogError));
             FollowScenarioRenames(state);
@@ -633,8 +632,37 @@ namespace ScenarioEngine
         {
             Blackboard.Clear();
             ApplyPreset(_defaultPreset);
-            if (!string.IsNullOrEmpty(state.BlackboardJson))
-                Blackboard.LoadFromJson(state.BlackboardJson);
+            if (!ScenarioBlackboard.TryReadValues(state.BlackboardJson, out Dictionary<string, object> savedValues,
+                    out HashSet<string> writtenKeys, out _)) return;
+
+            foreach (KeyValuePair<string, object> saved in savedValues)
+            {
+                if (!writtenKeys.Contains(saved.Key)) continue;
+                VariableType? currentType = GetVariableType(saved.Key);
+                if (currentType == null)
+                {
+                    ReportDiscardedVariable(saved.Key);
+                    continue;
+                }
+
+                VariableType savedType = VariableTypes.Of(saved.Value).GetValueOrDefault();
+                if (savedType == currentType.Value) Blackboard.Set(saved.Key, saved.Value);
+                else if (savedType == VariableType.Int && currentType.Value == VariableType.Float) Blackboard.Set(saved.Key, (float)(int)saved.Value);
+                else ReportResetVariable(new ScenarioResetVariable { Key = saved.Key, SavedType = savedType, CurrentType = currentType.Value });
+            }
+        }
+
+        private void ReportResetVariable(ScenarioResetVariable reset)
+        {
+            if (Debug.isDebugBuild) Debug.Log($"[ScenarioRunner] Restore: {reset}", this);
+            _activeResult?.ResetVariables.Add(reset);
+        }
+
+        private void ReportDiscardedVariable(string key)
+        {
+            if (Debug.isDebugBuild)
+                Debug.Log($"[ScenarioRunner] Restore: Saved variable '{key}' has no preset entry and no scenario sets it, so it is discarded.", this);
+            _activeResult?.DiscardedVariables.Add(key);
         }
 
         private void ApplySavedState(SequencerState state)
@@ -686,7 +714,6 @@ namespace ScenarioEngine
                 CallStack = CaptureFrames(),
                 InvocationCounts = CloneInvocationCounts(),
                 BlackboardJson = Blackboard.ToJson(),
-                BlackboardSchemaHash = GetBlackboardSchemaHash(),
                 DecisionHistory = CloneDecisions(),
                 RandomState = _random.State,
                 StageJson = Stage.ToJson(),
