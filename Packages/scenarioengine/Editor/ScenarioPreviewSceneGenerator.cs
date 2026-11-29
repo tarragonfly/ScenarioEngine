@@ -73,7 +73,7 @@ namespace ScenarioEngine.Editor
                 host.Configure(runner, request.ScenarioId, request.StartCommandIndex, overrides);
                 host.ConfigureRevision(revisionHash, "Logic Preview");
                 host.ConfigureSetup(request.StartMode, request.Decisions, request.RandomSeed);
-                host.ConfigureDependencies(dependencyIds, dependencyHashes, ScenarioContentHash.Calculate(JsonUtility.ToJson(preset)));
+                host.ConfigureDependencies(dependencyIds, dependencyHashes, ScenarioContentHash.CalculateForPreset(preset));
                 if (request.WorkingScenario != null) host.ConfigureScenario(request.WorkingScenario, workingInferredVariables);
                 ScenarioPreviewLifecycle.Track(previewScene);
                 ScenarioRuntimeTraceBridge.RegisterPreviewRunner(runner);

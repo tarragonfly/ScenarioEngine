@@ -47,7 +47,7 @@ namespace ScenarioEngine
     [Serializable]
     public class SequencerState
     {
-        public const int CurrentVersion = 6;
+        public const int CurrentVersion = 7;
 
         public int Version = CurrentVersion;
         public string DatabaseIdentity;

@@ -137,23 +137,14 @@ public class ScenarioDatabase : ScriptableObject
         {
             ScenarioTextIds.Apply(scenario.Commands);
             if (!ScenarioTextIds.Validate(scenario.Commands, out _)) return null;
-            return ScenarioContentHash.Calculate(JsonUtility.ToJson(scenario));
+            return ScenarioContentHash.CalculateForCommands(id, scenario.Commands);
         }
 
         if (TextScenarios.TryGetValue(id, out TextAsset textAsset))
         {
             TextScenario parsed = GetCachedTextScenario(id, textAsset, null);
-            if (parsed == null || parsed.Commands == null) return null;
-
-            System.Text.StringBuilder canonicalContent = new System.Text.StringBuilder(id);
-            for (int commandIndex = 0; commandIndex < parsed.Commands.Count; commandIndex++)
-            {
-                CommandBase command = parsed.Commands[commandIndex];
-                if (command == null) return null;
-                canonicalContent.Append('\n').Append(command.GetType().FullName).Append(':')
-                    .Append(JsonUtility.ToJson(command));
-            }
-            return ScenarioContentHash.Calculate(canonicalContent.ToString());
+            if (parsed == null || parsed.Commands == null || parsed.Commands.Contains(null)) return null;
+            return ScenarioContentHash.CalculateForCommands(id, parsed.Commands);
         }
 
         return null;

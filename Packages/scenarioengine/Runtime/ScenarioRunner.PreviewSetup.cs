@@ -188,10 +188,7 @@ namespace ScenarioEngine
         {
             if (ReferenceEquals(scenario, _previewRootScenario) && !string.IsNullOrEmpty(_runOptions.SourceRevisionHash))
                 return _runOptions.SourceRevisionHash;
-            System.Text.StringBuilder content = new System.Text.StringBuilder(scenario.ScenarioId);
-            foreach (CommandBase command in scenario.Commands)
-                content.Append('\n').Append(command?.GetType().FullName).Append(':').Append(JsonUtility.ToJson(command));
-            return ScenarioContentHash.Calculate(content.ToString());
+            return ScenarioContentHash.CalculateForCommands(scenario.ScenarioId, scenario.Commands);
         }
 
         private void BlockPreviewSetup(string scenarioId, int commandIndex, string reason)

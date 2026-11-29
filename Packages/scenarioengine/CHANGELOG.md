@@ -7,6 +7,9 @@
 - Content IDs are a 64-bit FNV-1a hash of the UTF-8 text, written as 16 lowercase hex digits after `~l.` (dialogue), `~c.` (choice label) or `~r.` (unavailable reason), for example `~l.af63dc4c8601ec8c`. They replace the SHA-256 IDs with `auto_line_`, `auto_choice_label_` and `auto_choice_reason_` prefixes.
 - Breaking: every content ID changes. Translation tables, clip mappings and other data keyed on the old IDs need to be rebuilt. Stable IDs don't change.
 - Production reports use format version 5. `script.md` escapes `~`.
+- Scenario content hashes (`ScenarioDatabase.GetContentHash`, Test From Selected Step revisions and the preview preset hash) serialize commands with Newtonsoft instead of `JsonUtility`. `UnityEngine.Object` references are written as type and name. `JsonUtility` wrote instance IDs, and those change between editor sessions and between the editor and a build. Asset scenarios with `CommandPlayTextScenario` or `CommandSetGameObject` got a new hash on every launch, and their saves failed to load. The hash covers serialized fields only. `[NonSerialized]` runtime state on a command isn't included.
+- `ScenarioContentHash.CalculateForCommands` and `ScenarioContentHash.CalculateForPreset` return those hashes.
+- Breaking: `SequencerState.CurrentVersion` is 7. Every content hash changes, and saves from earlier versions are rejected.
 
 ## 0.2.0 - 2026-11-28
 

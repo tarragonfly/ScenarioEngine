@@ -700,7 +700,7 @@ namespace ScenarioEngine.Tests
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source, new ScenarioRunOptions { RandomSeed = 5u }).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
-            Assert.That(capture.State.Version, Is.EqualTo(6));
+            Assert.That(capture.State.Version, Is.EqualTo(7));
             Assert.That(capture.State.RandomState, Is.EqualTo(_runner.RandomState));
             Assert.That(_runner.Blackboard.GetInt("FixFirst"), Is.EqualTo(firstRoll));
             await _runner.StopScenarioAsync();

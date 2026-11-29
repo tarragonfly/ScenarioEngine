@@ -146,7 +146,7 @@ namespace ScenarioEngine
                 return RejectPreview("source revision changed.");
             }
             if (_dependencyIds.Count != _dependencyHashes.Count ||
-                _presetHash != ScenarioContentHash.Calculate(JsonUtility.ToJson(_runner.DefaultPreset)))
+                _presetHash != ScenarioContentHash.CalculateForPreset(_runner.DefaultPreset))
                 return RejectPreview("preset changed.");
             for (int index = 0; index < _dependencyIds.Count; index++)
             {
