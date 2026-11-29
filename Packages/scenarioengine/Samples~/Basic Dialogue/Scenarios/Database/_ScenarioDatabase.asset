@@ -31,3 +31,4 @@ MonoBehaviour:
     value: ac0d998a511fee449b01d93805926757
   InferredVariables: []
   Characters: {fileID: 11400000, guid: df537e39d8ab9874eba5a8b9fb4a2c15, type: 2}
+  Voices: {fileID: 11400000, guid: 2252705f32e33d5449aa95870c8ee133, type: 2}

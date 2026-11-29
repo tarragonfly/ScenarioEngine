@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 396866472}
   - component: {fileID: 396866470}
   - component: {fileID: 396866471}
+  - component: {fileID: 396866473}
   m_Layer: 0
   m_Name: Scenario Runner
   m_TagString: Untagged
@@ -151,7 +152,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.ScenarioRunner
   _maxFlowTransitionsPerRun: 10000
   Database: {fileID: 11400000, guid: bdbfaf252bb3c6a428f93cc5eda6b2ab, type: 2}
-  _saveCompatibilityVersion: 1
   _defaultPreset: {fileID: 11400000, guid: a18a4fda62081a843b08bc451fe7718e, type: 2}
 --- !u!114 &396866471
 MonoBehaviour:
@@ -181,6 +181,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &396866473
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 396866469}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09a3b5adf83027e4984b0980367ab8ea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.ScenarioVoicePlayer
+  _runner: {fileID: 396866470}
+  _output: {fileID: 0}
+  _stopOnAdvance: 1
 --- !u!1 &455383770
 GameObject:
   m_ObjectHideFlags: 0
@@ -223,6 +238,7 @@ GameObject:
   - component: {fileID: 678042052}
   - component: {fileID: 678042051}
   - component: {fileID: 678042050}
+  - component: {fileID: 678042053}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -309,6 +325,14 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!81 &678042053
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 678042049}
+  m_Enabled: 1
 --- !u!1 &909954931
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 248a6a2323b03d84eb6a6a2cc97a4647, type: 3}
+  m_Name: VoiceLibrary
+  m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.VoiceLibrary
+  AutoVoicing: 1
+  VoiceFolder: Assets/Basic Dialogue/Voice
+  NeverVoicedSpeakers:
+  - NAR
+  ClipsLoadedByGame: 0
+  Entries:
+  - Key: BasicDialogue.5
+    Clip: {fileID: 8300000, guid: 2f01e747048ad8140a6f8c101033f090, type: 3}
+    LinkedSpeakerId: GUIDE
+    LinkedText: This line has no @voice, so autovoicing plays the clip named after its line number, BasicDialogue.5.
+  - Key: BasicDialogueGUIDE1
+    Clip: {fileID: 8300000, guid: f33225e33b450f94593f12446c9fff5c, type: 3}
+    LinkedSpeakerId: GUIDE
+    LinkedText: Hi, I'm a placeholder character on the stage. This line comes from BasicDialogue.scn.
+  - Key: BasicDialogueGUIDE2
+    Clip: {fileID: 8300000, guid: 433935b3d4375b0439e6175027b9a72a, type: 3}
+    LinkedSpeakerId: GUIDE
+    LinkedText: Nice to meet you, {PlayerName}. Pick a background color.

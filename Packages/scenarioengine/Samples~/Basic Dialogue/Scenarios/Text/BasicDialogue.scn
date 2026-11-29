@@ -1,8 +1,13 @@
 @tint color:"{Tint}"
 @char GUIDE pose:Idle at:Center
+@voice BasicDialogueGUIDE1
 GUIDE: Hi, I'm a placeholder character on the stage. This line comes from BasicDialogue.scn.
+GUIDE: This line has no @voice, so autovoicing plays the clip named after its line number, BasicDialogue.5.
+@voice none
+GUIDE: This line stays silent on purpose.
 @input PlayerName default:"Alex"
 @char GUIDE pose:Happy at:Right
+@voice BasicDialogueGUIDE2
 GUIDE: Nice to meet you, {PlayerName}. Pick a background color.
 @choice label:"Orange" target:SampleEnding targettype:SoScenario set:"Tint='orange'"
 @choice label:"Teal" target:SampleEnding targettype:SoScenario set:"Tint='teal'"
