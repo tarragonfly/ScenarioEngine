@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace ScenarioEngine.Editor
@@ -67,6 +68,9 @@ namespace ScenarioEngine.Editor
                 case CommandChoice choice:
                     text = FormatChoices(choice);
                     return text != null;
+                case CommandVoice voice:
+                    text = FormatVoice(voice);
+                    return text != null;
                 default:
                     return TryFormatDiscoveredCommand(command, out text);
             }
@@ -89,6 +93,19 @@ namespace ScenarioEngine.Editor
             string ordinary = $"{dialogue.SpeakerId}: {ScenarioPlaceholderText.ChangeTextOutsideBraceSpans(markedText, Escape)}";
             if (ParsesBackToTheSameDialogue(ordinary, dialogue.SpeakerId, prose, stableId)) text = ordinary;
             return true;
+        }
+
+        private static string FormatVoice(CommandVoice voice)
+        {
+            if (string.IsNullOrEmpty(voice.Key)) return null;
+            StringBuilder builder = new StringBuilder("@").Append(Keyword(typeof(CommandVoice))).Append(' ');
+            builder.Append(ScenarioVoiceKeys.HasOnlyAllowedCharacters(voice.Key) ? voice.Key : Quote(voice.Key));
+            if (voice.Keep) builder.Append(' ').Append(Argument(typeof(CommandVoice), "keep")).Append(":true");
+            if (voice.Loop) builder.Append(' ').Append(Argument(typeof(CommandVoice), "loop")).Append(":true");
+            if (Math.Abs(voice.Volume - 1f) > 0.0001f)
+                builder.Append(' ').Append(Argument(typeof(CommandVoice), "volume")).Append(':')
+                    .Append(voice.Volume.ToString(CultureInfo.InvariantCulture));
+            return builder.ToString();
         }
 
         private static bool ParsesBackToTheSameDialogue(string line, string speakerId, string prose, string stableId)

@@ -7,6 +7,8 @@ using System.Text.RegularExpressions;
 
 using NUnit.Framework;
 
+using ScenarioEngine.Testing;
+
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -450,6 +452,91 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(error, Does.Contain("unsaved scenario changes"));
             Assert.That(buffer.Text, Is.EqualTo(before));
         }
+
+        [Test]
+        public void VoiceReport_HasARowPerLineAndKeptVoiceSortedBySpeakerScenarioAndStep()
+        {
+            VoiceLibrary library = VoiceLibraryWith(("IntroGUIDE3", null), ("Intro.3", "Auto line."), ("Intro.8", "Old text."), ("Rain", null));
+            library.AutoVoicing = true;
+            library.NeverVoicedSpeakers.Add("NAR");
+            ScenarioProjectIndex index = new ScenarioProjectIndex();
+            index.Entries.Add(Entry("Intro", ScenarioSourceKind.SoScenario, new List<CommandBase>
+            {
+                new CommandVoice { Key = "IntroGUIDE3" }, Line("Command line."), Line("Auto line."), Line("Missing clip."),
+                new CommandVoice { Key = "none" }, Line("Quiet."), Line("Narration.", "NAR"), Line("New text."),
+                new CommandVoice { Key = "Rain", Keep = true },
+            }));
+            index.Entries.Add(Entry("Tavern", ScenarioSourceKind.TextScenario, ScenarioTextParser.ParseDocument("GUIDE: Hello there.", "Tavern").Commands));
+            index.ValidationInputs.Voice = ScenarioVoiceFacts.Collect(library, VoiceCast());
+
+            Assert.That(ScenarioProductionExport.TryGenerate(index, out SortedDictionary<string, string> reports, out string error), Is.True, error);
+
+            Assert.That(reports["voice.csv"].Split('\n'), Is.EqualTo(new[]
+            {
+                "format_version,scenario,path,step,source_line,speaker,voice_key,voicing,status,text,words",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"8\",\"\",\"\",\"Rain\",\"kept\",\"has clip\",\"\",\"0\"",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"1\",\"\",\"GUIDE\",\"IntroGUIDE3\",\"command\",\"has clip\",\"Command line.\",\"2\"",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"2\",\"\",\"GUIDE\",\"Intro.3\",\"auto\",\"has clip\",\"Auto line.\",\"2\"",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"3\",\"\",\"GUIDE\",\"Intro.4\",\"auto\",\"no clip\",\"Missing clip.\",\"2\"",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"5\",\"\",\"GUIDE\",\"\",\"silent\",\"not needed\",\"Quiet.\",\"1\"",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"7\",\"\",\"GUIDE\",\"Intro.8\",\"auto\",\"text changed\",\"New text.\",\"2\"",
+                "\"6\",\"Tavern\",\"Assets/Tavern\",\"0\",\"1\",\"GUIDE\",\"Tavern.1\",\"auto\",\"no clip\",\"Hello there.\",\"2\"",
+                "\"6\",\"Intro\",\"Assets/Intro\",\"6\",\"\",\"NAR\",\"Intro.7\",\"auto\",\"not needed\",\"Narration.\",\"1\"",
+                string.Empty,
+            }));
+            Assert.That(reports["README.md"], Does.Contain("Format version: 6").And.Contain("voice.csv"));
+        }
+
+        [Test]
+        public void VoiceReport_ListsALineWithNoKeyAsANewLineWhileAutovoicingIsOff()
+        {
+            ScenarioProjectIndex index = new ScenarioProjectIndex();
+            index.Entries.Add(Entry("Intro", ScenarioSourceKind.SoScenario, new List<CommandBase> { Line("Hello.") }));
+            index.ValidationInputs.Voice = ScenarioVoiceFacts.Collect(VoiceLibraryWith(), VoiceCast());
+
+            Assert.That(ScenarioProductionExport.TryGenerate(index, out SortedDictionary<string, string> reports, out string error), Is.True, error);
+
+            Assert.That(reports["voice.csv"], Does.Contain("\"GUIDE\",\"\",\"not voiced\",\"new line\",\"Hello.\""));
+        }
+
+        [Test]
+        public void VoiceReport_WithoutALibrary_HasEveryLineNotVoicedWithNoKey()
+        {
+            ScenarioProjectIndex index = new ScenarioProjectIndex();
+            index.Entries.Add(Entry("Intro", ScenarioSourceKind.SoScenario, new List<CommandBase> { new CommandVoice { Key = "IntroGUIDE3" }, Line("Hello."), Line("Again.") }));
+
+            Assert.That(ScenarioProductionExport.TryGenerate(index, out SortedDictionary<string, string> reports, out string error), Is.True, error);
+
+            string[] rows = reports["voice.csv"].TrimEnd('\n').Split('\n');
+            Assert.That(rows, Has.Length.EqualTo(3));
+            Assert.That(rows[1], Does.Contain("\"IntroGUIDE3\",\"command\""));
+            Assert.That(rows[2], Does.Contain("\"GUIDE\",\"\",\"not voiced\",\"new line\",\"Again.\""));
+        }
+
+        private VoiceLibrary VoiceLibraryWith(params (string Key, string LinkedText)[] entries)
+        {
+            VoiceLibrary library = ScriptableObject.CreateInstance<VoiceLibrary>();
+            _created.Add(library);
+            library.VoiceFolder = "Assets/NoVoiceFolderHere";
+            foreach ((string key, string linkedText) in entries)
+            {
+                AudioClip clip = AudioClip.Create(key, 400, 1, 8000, false);
+                _created.Add(clip);
+                library.Entries.Add(new VoiceClipEntry { Key = key, Clip = clip, LinkedSpeakerId = linkedText == null ? null : "GUIDE", LinkedText = linkedText });
+            }
+
+            return library;
+        }
+
+        private CharacterCast VoiceCast()
+        {
+            CharacterCast cast = TestCharacterCasts.With(new CharacterRecord("GUIDE", "Guide"), new CharacterRecord("NAR", "Narrator"));
+            _created.Add(cast);
+            return cast;
+        }
+
+        private static CommandTextDialogue Line(string text, string speaker = "GUIDE") =>
+            new CommandTextDialogue { SpeakerId = speaker, DialogueLine = text };
 
         private static ScenarioProjectIndexEntry Entry(string id, ScenarioSourceKind kind, IReadOnlyList<CommandBase> commands)
         {

@@ -29,6 +29,7 @@ namespace ScenarioEngine.Editor
             return InferredVariables.TryGetValue(key, out VariableType inferredType) ? inferredType : null;
         }
         public readonly ScenarioCastFacts Cast = new ScenarioCastFacts();
+        internal ScenarioVoiceFacts Voice = ScenarioVoiceFacts.Empty;
         // Exact case on purpose. The runtime ScenarioDatabase lookup is case-sensitive, so @goto market fails when only Market exists.
         public readonly Dictionary<string, ScenarioSourceKind> KnownIds =
             new Dictionary<string, ScenarioSourceKind>(StringComparer.Ordinal);
@@ -118,6 +119,7 @@ namespace ScenarioEngine.Editor
         public readonly List<ScenarioReference> References;
         public readonly Dictionary<string, VariableType> Variables;
         public readonly ScenarioCastFacts Cast;
+        public readonly ScenarioVoiceFacts Voice;
         public int Line;
         public int Index = -1;
 
@@ -128,7 +130,8 @@ namespace ScenarioEngine.Editor
         }
 
         public ScenarioValidationPass(string scenarioId, string assetPath, ScenarioValidationResult result,
-            List<ScenarioReference> references, Dictionary<string, VariableType> variables, ScenarioCastFacts cast)
+            List<ScenarioReference> references, Dictionary<string, VariableType> variables, ScenarioCastFacts cast,
+            ScenarioVoiceFacts voice = null)
         {
             ScenarioId = scenarioId;
             AssetPath = assetPath;
@@ -136,6 +139,7 @@ namespace ScenarioEngine.Editor
             References = references;
             Variables = variables;
             Cast = cast;
+            Voice = voice;
         }
     }
 
@@ -159,17 +163,19 @@ namespace ScenarioEngine.Editor
             public readonly Dictionary<string, string> KnownIds;
             public readonly Dictionary<string, VariableType> Variables;
             public readonly ScenarioCastFacts Cast;
+            public readonly ScenarioVoiceFacts Voice;
             public readonly Dictionary<string, CachedScenarioCheck> CachedChecks;
             public readonly string RulesHash;
 
             public ScenarioProjectScan(ScenarioValidationResult result, Dictionary<string, string> knownIds,
-                Dictionary<string, VariableType> variables, ScenarioCastFacts cast,
+                Dictionary<string, VariableType> variables, ScenarioCastFacts cast, ScenarioVoiceFacts voice,
                 Dictionary<string, CachedScenarioCheck> cachedChecks, string rulesHash)
             {
                 Result = result;
                 KnownIds = knownIds;
                 Variables = variables;
                 Cast = cast;
+                Voice = voice;
                 CachedChecks = cachedChecks;
                 RulesHash = rulesHash;
             }
@@ -201,7 +207,9 @@ namespace ScenarioEngine.Editor
             Dictionary<string, VariableType> variables = LoadVariableSchema(settings, result);
             ScenarioCastFacts cast = ScenarioCastFacts.Collect(ScenarioCharacterCatalog.LoadCast(), settings.CharactersAssetPath,
                 result.Diagnostics);
+            ScenarioVoiceFacts voice = ScenarioVoiceFacts.CollectForProject();
             CopyProjectInputs(result, variables, cast);
+            result.Inputs.Voice = voice;
             if (rootsFailed)
             {
                 result.SortDiagnostics();
@@ -217,11 +225,13 @@ namespace ScenarioEngine.Editor
                 foreach (KeyValuePair<string, VariableType> variable in variables.OrderBy(item => item.Key, StringComparer.Ordinal))
                     rules.Append(variable.Key).Append(':').Append((int)variable.Value).Append('\n');
                 cast.AppendRulesText(rules);
+                voice.AppendRulesText(rules);
                 rulesHash = ScenarioContentHash.Calculate(rules.ToString());
             }
-            ScenarioProjectScan scan = new ScenarioProjectScan(result, knownIds, variables, cast, cache, rulesHash);
+            ScenarioProjectScan scan = new ScenarioProjectScan(result, knownIds, variables, cast, voice, cache, rulesHash);
             CollectSoScenarios(settings, scan);
             CollectTextScenarios(settings, scan);
+            ScenarioVoiceValidator.ValidateProject(result, voice, VoiceProjectScenarios(result));
 
             CopyKnownIds(result);
             ReportMissingTargets(result.References, result.Diagnostics, result.Inputs.ContainsTarget);
@@ -254,7 +264,7 @@ namespace ScenarioEngine.Editor
             if (commands != null)
             {
                 ScenarioValidationPass pass = new ScenarioValidationPass(scenarioId, assetPath, commandValidation,
-                    bufferReferences, projectInputs.Variables, projectInputs.Cast);
+                    bufferReferences, projectInputs.Variables, projectInputs.Cast, projectInputs.Voice);
                 ValidateCommands(pass, commands, null);
             }
             validation.ContentDiagnostics.AddRange(commandValidation.Diagnostics);
@@ -416,7 +426,7 @@ namespace ScenarioEngine.Editor
             {
                 int[] lines = ReadSerializedCommandLines(path, scenario.Commands?.Count ?? 0);
                 ScenarioValidationPass pass = new ScenarioValidationPass(scenario.ScenarioId, path, scan.Result,
-                    scan.Result.References, scan.Variables, scan.Cast);
+                    scan.Result.References, scan.Variables, scan.Cast, scan.Voice);
                 ValidateCommands(pass, scenario.Commands, lines);
                 return;
             }
@@ -431,7 +441,7 @@ namespace ScenarioEngine.Editor
                 };
                 int[] commandLines = ReadSerializedCommandLines(path, scenario.Commands?.Count ?? 0);
                 ScenarioValidationPass cachedPass = new ScenarioValidationPass(scenario.ScenarioId, path, check.Content,
-                    check.Content.References, scan.Variables, scan.Cast);
+                    check.Content.References, scan.Variables, scan.Cast, scan.Voice);
                 ValidateCommands(cachedPass, scenario.Commands, commandLines, validateProjectResources: false);
                 scan.CachedChecks[guid] = check;
             }
@@ -499,7 +509,7 @@ namespace ScenarioEngine.Editor
             }
 
             ScenarioValidationPass pass = new ScenarioValidationPass(scenarioId, path, content,
-                scan.CachedChecks == null ? scan.Result.References : content.References, scan.Variables, scan.Cast);
+                scan.CachedChecks == null ? scan.Result.References : content.References, scan.Variables, scan.Cast, scan.Voice);
             ValidateCommands(pass, analysis.Commands, null, validateProjectResources: scan.CachedChecks == null);
             if (scan.CachedChecks != null)
             {
@@ -567,6 +577,29 @@ namespace ScenarioEngine.Editor
                 if (command is CommandTextDialogue dialogue) ValidateLineId(pass, dialogue, lineIds);
                 if (command is CommandChoice choice) ValidateChoiceIds(pass, choice, choiceIds);
             }
+
+            ScenarioVoiceValidator.ValidateScenario(pass, commands, index => CommandSourceLine(serializedLines, commands[index], index));
+        }
+
+        private static List<ScenarioVoiceProjectScenario> VoiceProjectScenarios(ScenarioValidationResult result)
+        {
+            List<ScenarioVoiceProjectScenario> scenarios = new List<ScenarioVoiceProjectScenario>();
+            foreach (KeyValuePair<string, SoScenario> asset in result.SoScenarios)
+                scenarios.Add(new ScenarioVoiceProjectScenario
+                {
+                    ScenarioId = asset.Key,
+                    AssetPath = AssetDatabase.GetAssetPath(asset.Value),
+                    Commands = asset.Value.Commands,
+                });
+            foreach (KeyValuePair<string, ScenarioTextAnalysis> text in result.TextAnalyses)
+                scenarios.Add(new ScenarioVoiceProjectScenario
+                {
+                    ScenarioId = text.Key,
+                    AssetPath = result.TextScenarios.TryGetValue(text.Key, out TextAsset asset) ? AssetDatabase.GetAssetPath(asset) : null,
+                    Commands = text.Value?.Commands,
+                    IsText = true,
+                });
+            return scenarios;
         }
 
         private static int CommandSourceLine(int[] serializedLines, CommandBase command, int index)

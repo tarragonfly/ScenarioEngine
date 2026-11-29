@@ -12,6 +12,7 @@ namespace ScenarioEngine.Editor
                 () => ScenarioDebugSettings.BuildTextScenarioChoices(),
                 () => ScenarioCharacterCatalog.BuildCharacterChoices(),
                 () => ScenarioEditorWindow.ShowTechnicalDetails);
+            CommandVoice.RegisterVoiceKeyChoices(ScenarioVoiceKeyChoices.Build);
             ScenarioCondition.RegisterBlackboardKeyDropdown(() => ScenarioDebugSettings.BuildBlackboardKeyChoices());
             ScenarioStarter.RegisterEditorOverrides(
                 () => ScenarioPreviewLifecycle.IsLogicPreviewLoaded,

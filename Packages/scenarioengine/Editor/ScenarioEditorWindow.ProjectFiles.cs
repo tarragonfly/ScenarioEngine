@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 using UnityEditor;
 
@@ -169,6 +171,74 @@ namespace ScenarioEngine.Editor
             }
 
             return false;
+        }
+
+        private void WriteVoiceKeys(VoiceKeyAction action)
+        {
+            if (_selectedEntry == null) return;
+            string title = action == VoiceKeyAction.AddVoiceKeys ? "Add @voice keys" : "Freeze autovoice keys";
+            ScenarioVoiceFacts voice = ScenarioVoiceFacts.CollectForProject();
+            if (!voice.HasLibrary)
+            {
+                ShowNotification(new GUIContent("The scenario database has no voice library."));
+                return;
+            }
+
+            HashSet<string> takenKeys = VoiceKeySuggestions.CollectTakenKeys(
+                ScenarioProjectIndex.Current.Entries.Select(entry => (IReadOnlyList<CommandBase>)entry.Commands), voice);
+            if (_selectedEntry.Asset is SoScenario scenario) WriteVoiceKeysToAsset(scenario, action, voice, takenKeys, title);
+            else WriteVoiceKeysToText(action, voice, takenKeys, title);
+        }
+
+        private void WriteVoiceKeysToAsset(SoScenario scenario, VoiceKeyAction action, ScenarioVoiceFacts voice, HashSet<string> takenKeys,
+            string title)
+        {
+            try
+            {
+                ScenarioVoiceKeyWriter.TryWriteAssetScenario(scenario, action, voice, takenKeys,
+                    plan => EditorUtility.DisplayDialog(title, plan.Summary(action), "Write", "Cancel"), false, out string message);
+                if (message != null) ShowNotification(new GUIContent(message));
+            }
+            catch (Exception exception) { ShowNotification(new GUIContent(exception.Message)); }
+            UpdateSaveButtonState();
+            QueueSemanticRefresh();
+        }
+
+        private void WriteVoiceKeysToText(VoiceKeyAction action, ScenarioVoiceFacts voice, HashSet<string> takenKeys, string title)
+        {
+            CreateTextBuffer();
+            ParsePendingText();
+            if (_textBuffer.HasErrors) return;
+            if (_textBuffer.IsDirty)
+            {
+                ShowNotification(new GUIContent("Save or revert this scenario's changes first."));
+                return;
+            }
+
+            try
+            {
+                VoiceKeyPlan plan = ScenarioVoiceKeyWriter.Plan(action, _textBuffer.ScenarioId, _textBuffer.Commands, voice, takenKeys);
+                if (plan.Insertions.Count == 0)
+                {
+                    ShowNotification(new GUIContent(plan.LinesWithoutSuggestion.Count > 0 ? plan.Summary(action) : "No line needs a @voice key."));
+                    return;
+                }
+
+                string revised = ScenarioVoiceKeyWriter.ApplyToText(_textBuffer.Text, plan);
+                if (ScenarioDiagnostic.AnyErrors(ScenarioTextParser.ParseDocument(revised, _textBuffer.ScenarioId).Diagnostics))
+                {
+                    ShowNotification(new GUIContent("The @voice lines would make this scenario fail to parse, so nothing was written."));
+                    return;
+                }
+
+                if (!EditorUtility.DisplayDialog(title, plan.Summary(action), "Write", "Cancel")) return;
+                RecordTextEdit(title);
+                _textBuffer.ApplyText(revised);
+                UpdateUnsavedState();
+                RefreshTextViews();
+                ScheduleRecoverySnapshot();
+            }
+            catch (Exception exception) { ShowNotification(new GUIContent(exception.Message)); }
         }
 
         private void ChangeStableIds(ScenarioStableIdAction action)

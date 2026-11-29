@@ -281,6 +281,10 @@ namespace ScenarioEngine.Editor
                 () => ChangeStableIds(ScenarioStableIdAction.Add));
             AddScenarioMenuItem(menu, "Remove Stable IDs from This Scenario", _selectedEntry != null,
                 () => ChangeStableIds(ScenarioStableIdAction.Remove));
+            AddScenarioMenuItem(menu, "Add @voice Keys to This Scenario", _selectedEntry != null,
+                () => WriteVoiceKeys(VoiceKeyAction.AddVoiceKeys));
+            AddScenarioMenuItem(menu, "Freeze Autovoice Keys in This Scenario", _selectedEntry != null,
+                () => WriteVoiceKeys(VoiceKeyAction.FreezeAutovoiceKeys));
             AddScenarioMenuItem(menu, "Open in External Text Editor",
                 _selectedEntry?.SourceKind == ScenarioSourceKind.TextScenario, OpenTextScenarioExternally);
         }

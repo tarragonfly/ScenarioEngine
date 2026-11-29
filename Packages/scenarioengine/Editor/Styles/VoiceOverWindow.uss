@@ -1,0 +1,106 @@
+.voice-over {
+    flex-grow: 1;
+}
+
+.voice-over__header {
+    -unity-font-style: bold;
+    margin: 6px 6px 4px 6px;
+    white-space: normal;
+}
+
+.voice-over__stale {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 6px;
+    margin: 0 6px 4px 6px;
+    background-color: rgba(200, 150, 40, 0.25);
+    border-radius: 3px;
+}
+
+.voice-over__stale > Label {
+    flex-grow: 1;
+}
+
+.voice-over__search {
+    flex-grow: 1;
+    min-width: 160px;
+}
+
+.voice-over__folder {
+    min-width: 180px;
+}
+
+.voice-over__split {
+    flex-grow: 1;
+}
+
+.voice-over__list {
+    flex-grow: 1;
+}
+
+.voice-over__row {
+    padding: 2px 6px;
+    justify-content: center;
+}
+
+.voice-over__row--indented {
+    padding-left: 22px;
+}
+
+.voice-over__row-title {
+    -unity-font-style: bold;
+}
+
+.voice-over__row-subtitle {
+    font-size: 11px;
+    opacity: 0.7;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.voice-over__details {
+    padding: 6px 8px;
+}
+
+.voice-over__details-title {
+    -unity-font-style: bold;
+    font-size: 13px;
+    margin-bottom: 4px;
+    white-space: normal;
+}
+
+.voice-over__note {
+    white-space: normal;
+    opacity: 0.8;
+    margin: 2px 0 6px 0;
+}
+
+.voice-over__field {
+    flex-direction: row;
+    margin: 1px 0;
+}
+
+.voice-over__field-label {
+    min-width: 96px;
+    opacity: 0.7;
+}
+
+.voice-over__field-value {
+    flex-shrink: 1;
+    white-space: normal;
+}
+
+.voice-over__excerpt {
+    white-space: pre;
+    font-size: 11px;
+    padding: 4px;
+    margin: 6px 0;
+    background-color: rgba(0, 0, 0, 0.2);
+    border-radius: 3px;
+}
+
+.voice-over__buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 6px 0;
+}

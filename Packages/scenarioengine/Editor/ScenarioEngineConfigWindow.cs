@@ -119,6 +119,37 @@ namespace ScenarioEngine.Editor
             AddNote(_content, "Logic Preview draws its dialogue box with these PanelSettings. " +
                               "Leave it empty to use the asset that comes with Scenario Engine.");
             AddPathField(nameof(ScenarioEngineSettings.PreviewPanelSettingsPath), "Panel Settings", DescribePanelSettingsProblem);
+            BuildVoiceLibrarySummary();
+        }
+
+        private void BuildVoiceLibrarySummary()
+        {
+            AddHeading(_content, "Voice");
+            VoiceLibrary library = ScenarioVoiceFacts.LoadProjectLibrary();
+            if (library == null)
+            {
+                AddNote(_content, "The scenario database has no voice library. Create one with Assets > Create > Scenario Engine > Voice Library and assign it to the database's Voices field.");
+                return;
+            }
+
+            ObjectField libraryField = new ObjectField("Voice Library") { objectType = typeof(VoiceLibrary), value = library };
+            libraryField.SetEnabled(false);
+            _content.Add(libraryField);
+            AddReadOnlyText("Voice Folder", library.VoiceFolder);
+            AddReadOnlyText("Autovoicing", library.AutoVoicing ? "On" : "Off");
+            AddReadOnlyText("Clips Come From A Game Loader", library.ClipsLoadedByGame ? "Yes" : "No");
+            _content.Add(new Button(() =>
+            {
+                Selection.activeObject = library;
+                EditorGUIUtility.PingObject(library);
+            }) { text = "Select Voice Library" });
+        }
+
+        private void AddReadOnlyText(string label, string value)
+        {
+            TextField field = new TextField(label) { value = value ?? string.Empty, isReadOnly = true };
+            field.SetEnabled(false);
+            _content.Add(field);
         }
 
         private void AddPathField(string propertyName, string label, Func<string, string> describeProblem)

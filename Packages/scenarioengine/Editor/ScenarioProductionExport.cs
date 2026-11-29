@@ -13,7 +13,7 @@ namespace ScenarioEngine.Editor
 {
     public static class ScenarioProductionExport
     {
-        public const string FormatVersion = "5";
+        public const string FormatVersion = "6";
 
         [MenuItem("Tools/Scenario Engine/Export Production Reports")]
         public static void ExportFromMenu()
@@ -107,6 +107,7 @@ namespace ScenarioEngine.Editor
             {
                 if (!TryAppendScenario(reports, index, entry, out error)) return false;
             }
+            AppendVoiceRows(reports.Voice, entries, index.ValidationInputs.Voice);
             files = reports.ToFiles();
             return true;
         }
@@ -122,6 +123,7 @@ namespace ScenarioEngine.Editor
             public readonly StringBuilder Variables = Header("scenario,key,usage,operation,type,declared,command_index,source_line");
             public readonly StringBuilder References = Header("scenario,direction,other_scenario,edge_kind,label,command_index,source_line");
             public readonly StringBuilder Candidates = Header("scenario,path,status,reason");
+            public readonly StringBuilder Voice = Header("scenario,path,step,source_line,speaker,voice_key,voicing,status,text,words");
 
             public SortedDictionary<string, string> ToFiles()
             {
@@ -131,6 +133,7 @@ namespace ScenarioEngine.Editor
                     ["counts.csv"] = Counts.ToString(), ["characters.csv"] = Characters.ToString(),
                     ["variables.csv"] = Variables.ToString(), ["references.csv"] = References.ToString(),
                     ["candidates.csv"] = Candidates.ToString(), ["commands.md"] = GenerateCommandReference(),
+                    ["voice.csv"] = Voice.ToString(),
                     ["README.md"] = "# Production reports\n\nFormat version: " + FormatVersion +
                         "\n\nSorted by scenario ID (ordinal); script/line rows retain authored command/choice order. No timestamps. UTF-8 without BOM.\n" +
                         "Reference rows sort by source, command, target, edge kind and label. Locations refer to the source of the edge.\n" +
@@ -140,7 +143,8 @@ namespace ScenarioEngine.Editor
                         "Counts use whitespace-delimited source tokens, including markup; not locale-aware linguistic counts.\n" +
                         "characters.csv gives speaker usage/counts by scenario. Choice labels have no speaker. Reasons are not counted as dialogue.\n" +
                         "Candidates only have no incoming scenario edges; external entry points are not modeled.\n" +
-                        "Localization and voice: Deferred With Preparation. Source-language review only; no translation/recording import.\n" +
+                        "voice.csv has one row per dialogue line and per kept voice, sorted by speaker, scenario ID and step. voicing is command (@voice key), auto (autovoicing key), silent (@voice none), kept (@voice keep:true) or not voiced. status is has clip, no clip, new line (needs voice and has no key), text changed (the clip was linked for other text or another speaker), not needed (silent, a never-voiced speaker, or no letters or digits) or game loader (clips come from the game's loader).\n" +
+                        "Localization: Deferred With Preparation. Source-language review only; no translation import.\n" +
                         "Reports are disposable; authoritative content remains .scn and SoScenario assets.\n"
                 };
             }
@@ -358,6 +362,76 @@ namespace ScenarioEngine.Editor
                 default: return "assign";
             }
         }
+
+        private sealed class VoiceRow
+        {
+            public string Speaker;
+            public string ScenarioId;
+            public int Step;
+            public object[] Values;
+        }
+
+        private static void AppendVoiceRows(StringBuilder voiceCsv, List<ScenarioProjectIndexEntry> entries, ScenarioVoiceFacts voice)
+        {
+            List<VoiceRow> rows = new List<VoiceRow>();
+            foreach (ScenarioProjectIndexEntry entry in entries)
+            {
+                ScenarioVoiceScenario resolved = ScenarioVoiceLines.Resolve(entry.ScenarioId, entry.Commands, voice);
+                foreach (ScenarioVoiceLine line in resolved.Lines)
+                    rows.Add(new VoiceRow
+                    {
+                        Speaker = line.SpeakerId ?? string.Empty, ScenarioId = entry.ScenarioId, Step = line.CommandIndex,
+                        Values = new object[]
+                        {
+                            entry.ScenarioId, entry.AssetPath, line.CommandIndex, SourceLineText(line.SourceLine), line.SpeakerId,
+                            line.Key, VoicingName(line.Voicing), VoiceStatus(line, voice), line.Text, CountWords(line.Text),
+                        },
+                    });
+                foreach (ScenarioKeptVoiceCommand kept in resolved.KeptVoices)
+                    rows.Add(new VoiceRow
+                    {
+                        Speaker = string.Empty, ScenarioId = entry.ScenarioId, Step = kept.CommandIndex,
+                        Values = new object[]
+                        {
+                            entry.ScenarioId, entry.AssetPath, kept.CommandIndex, SourceLineText(kept.SourceLine), string.Empty,
+                            kept.Key, "kept", ClipStatus(kept.HasClip), string.Empty, 0,
+                        },
+                    });
+            }
+
+            rows.Sort((left, right) =>
+            {
+                int comparison = string.CompareOrdinal(left.Speaker, right.Speaker);
+                if (comparison == 0) comparison = string.CompareOrdinal(left.ScenarioId, right.ScenarioId);
+                return comparison != 0 ? comparison : left.Step.CompareTo(right.Step);
+            });
+            foreach (VoiceRow row in rows) Row(voiceCsv, row.Values);
+        }
+
+        internal static string VoicingName(ScenarioVoicing voicing) => voicing switch
+        {
+            ScenarioVoicing.Command => "command",
+            ScenarioVoicing.Auto => "auto",
+            ScenarioVoicing.Silent => "silent",
+            _ => "not voiced",
+        };
+
+        internal static string VoiceStatus(ScenarioVoiceLine line, ScenarioVoiceFacts voice)
+        {
+            if (!line.NeedsVoice) return "not needed";
+            if (line.Key == null) return "new line";
+            if (line.TextChanged) return "text changed";
+            return voice.ClipsLoadedByGame ? "game loader" : ClipStatus(line.HasClip);
+        }
+
+        private static string ClipStatus(bool? hasClip) => hasClip switch
+        {
+            null => "game loader",
+            true => "has clip",
+            false => "no clip",
+        };
+
+        private static string SourceLineText(int sourceLine) => sourceLine > 0 ? Number(sourceLine) : string.Empty;
 
         private static int CountWords(string text)
         {

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 using UnityEditor;
@@ -8,6 +9,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 using static ScenarioEngine.ScenarioCheck;
+
+using Object = UnityEngine.Object;
 
 namespace ScenarioEngine.Editor
 {
@@ -67,6 +70,7 @@ namespace ScenarioEngine.Editor
                 GameObject previewObject = new GameObject("Scenario Preview Host");
                 SceneManager.MoveGameObjectToScene(previewObject, previewScene);
                 ScenarioRunner runner = AddPreviewRunner(runnerPrefab, previewScene, previewObject, database, preset);
+                AddAudioListenerIfNoneIsEnabled(previewObject, runner);
                 UIDocument document = previewObject.AddComponent<UIDocument>();
                 document.panelSettings = panelSettings;
                 ScenarioPreviewHost host = previewObject.AddComponent<ScenarioPreviewHost>();
@@ -102,7 +106,28 @@ namespace ScenarioEngine.Editor
             serializedRunner.FindProperty(nameof(ScenarioRunner.Database)).objectReferenceValue = database;
             serializedRunner.FindProperty("_defaultPreset").objectReferenceValue = preset;
             serializedRunner.ApplyModifiedPropertiesWithoutUndo();
+            AddVoicePlayerIfMissing(runner, database);
             return runner;
+        }
+
+        internal static void AddAudioListenerIfNoneIsEnabled(GameObject previewObject, ScenarioRunner runner)
+        {
+            if (runner == null || runner.VoicePlayer == null && !HasVoicePlayer(runner)) return;
+            if (Array.Exists(Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude), listener => listener.enabled)) return;
+            previewObject.AddComponent<AudioListener>();
+        }
+
+        private static bool HasVoicePlayer(ScenarioRunner runner) =>
+            Array.Exists(runner.transform.root.GetComponentsInChildren<ScenarioVoicePlayer>(true), player => player.Runner == runner);
+
+        private static void AddVoicePlayerIfMissing(ScenarioRunner runner, ScenarioDatabase database)
+        {
+            if (database == null || database.Voices == null || HasVoicePlayer(runner)) return;
+
+            ScenarioVoicePlayer player = runner.gameObject.AddComponent<ScenarioVoicePlayer>();
+            using SerializedObject serializedPlayer = new SerializedObject(player);
+            serializedPlayer.FindProperty("_runner").objectReferenceValue = runner;
+            serializedPlayer.ApplyModifiedPropertiesWithoutUndo();
         }
 
         internal static bool TryLoadRunnerPrefab(string path, out GameObject runnerPrefab, out string problem)

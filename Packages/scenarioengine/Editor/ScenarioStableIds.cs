@@ -266,7 +266,7 @@ namespace ScenarioEngine.Editor
             return changed;
         }
 
-        private static bool HasOpenTextEdits(string assetGuid, string path)
+        internal static bool HasOpenTextEdits(string assetGuid, string path)
         {
             bool openEdits = false;
             foreach (ScenarioTextEditBuffer buffer in Resources.FindObjectsOfTypeAll<ScenarioTextEditBuffer>())
