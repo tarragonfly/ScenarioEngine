@@ -38,10 +38,16 @@ namespace ScenarioEngine
         public string ScenarioId;
         public int CommandIndex;
         public int InvocationOrdinal;
+        public string CommandFingerprint;
+        public List<string> FingerprintsBefore = new List<string>();
+        public List<string> FingerprintsAfter = new List<string>();
 
         public ScenarioFrame Clone()
         {
-            return (ScenarioFrame)MemberwiseClone();
+            ScenarioFrame copy = (ScenarioFrame)MemberwiseClone();
+            copy.FingerprintsBefore = FingerprintsBefore == null ? new List<string>() : new List<string>(FingerprintsBefore);
+            copy.FingerprintsAfter = FingerprintsAfter == null ? new List<string>() : new List<string>(FingerprintsAfter);
+            return copy;
         }
     }
 

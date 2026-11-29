@@ -34,7 +34,7 @@ namespace ScenarioEngine
             bool isTarget = ScenarioAsset != null && database != null && !string.IsNullOrEmpty(scenarioId) &&
                             database.TextScenarios.TryGetValue(scenarioId, out TextAsset registered) && registered == ScenarioAsset;
             if (isTarget) return ExecuteAsync(scenarioRunner, ct);
-            FailSavedNestNotATarget(scenarioId);
+            SkipSavedNestedScenario(scenarioRunner, scenarioId);
             return UniTask.CompletedTask;
         }
 

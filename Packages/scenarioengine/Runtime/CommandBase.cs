@@ -81,9 +81,9 @@ namespace ScenarioEngine
             return UniTask.CompletedTask;
         }
 
-        protected void FailSavedNestNotATarget(string scenarioId)
+        protected void SkipSavedNestedScenario(ScenarioRunner scenarioRunner, string scenarioId)
         {
-            MarkFailed($"{GetType().Name}: the saved scenario '{scenarioId}' is no longer one of its targets.");
+            scenarioRunner.SkipSavedNestedScenario(this, scenarioId);
         }
 
         public virtual string FindSavedSceneEffectProblem(ScenarioRunner scenarioRunner, string key, string data,

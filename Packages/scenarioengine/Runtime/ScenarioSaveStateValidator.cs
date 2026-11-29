@@ -27,7 +27,7 @@ namespace ScenarioEngine
             if (!TryValidateSavedBlackboard(state, out error)) return false;
             if (!new ScenarioStage().TryLoadFromJson(state.StageJson)) return Fail(out error, "Save state stage data can't be read.");
             if (state.DecisionHistory == null) return Fail(out error, "Save state decision history is missing.");
-            return TryValidateSavedCheckpoint(state, out error);
+            return TryValidateCompletedChoice(state, out error);
         }
 
         private bool TryValidateSaveCompatibility(SequencerState state, out string error)
@@ -55,7 +55,7 @@ namespace ScenarioEngine
             return true;
         }
 
-        private bool TryValidateSavedCallStack(SequencerState state, out string error)
+        private static bool TryValidateSavedCallStack(SequencerState state, out string error)
         {
             HashSet<string> visitedIds = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < state.CallStack.Count; i++)
@@ -67,7 +67,7 @@ namespace ScenarioEngine
             return true;
         }
 
-        private bool TryValidateSavedFrame(ScenarioFrame frame, int frameIndex, HashSet<string> visitedIds, out string error)
+        private static bool TryValidateSavedFrame(ScenarioFrame frame, int frameIndex, HashSet<string> visitedIds, out string error)
         {
             if (frame == null || string.IsNullOrWhiteSpace(frame.ScenarioId))
                 return Fail(out error, $"Save state frame {frameIndex} has no scenario ID.");
@@ -75,12 +75,8 @@ namespace ScenarioEngine
             if (!visitedIds.Add(frame.ScenarioId))
                 return Fail(out error, $"Save state contains a nested scenario cycle at '{frame.ScenarioId}'.");
 
-            IScenario scenario = Database.GetScenario(frame.ScenarioId);
-            if (scenario == null) return Fail(out error, $"Save state references missing scenario '{frame.ScenarioId}'.");
-            if (scenario.Commands == null) return Fail(out error, $"Scenario '{frame.ScenarioId}' has a null command list.");
             if (frame.InvocationOrdinal < 0) return Fail(out error, $"Save state frame {frameIndex} has an invalid invocation ordinal.");
-
-            if (frame.CommandIndex < 0 || frame.CommandIndex >= scenario.Commands.Count)
+            if (frame.CommandIndex < 0)
                 return Fail(out error, $"Save state command index {frame.CommandIndex} is invalid for scenario '{frame.ScenarioId}'.");
 
             error = null;
@@ -99,38 +95,16 @@ namespace ScenarioEngine
             return true;
         }
 
-        private bool TryValidateSavedCheckpoint(SequencerState state, out string error)
+        private static bool TryValidateCompletedChoice(SequencerState state, out string error)
         {
-            ScenarioFrame activeFrame = state.CallStack[state.CallStack.Count - 1];
-            IScenario activeScenario = Database.GetScenario(activeFrame.ScenarioId);
-            if (activeFrame.CommandIndex >= activeScenario.Commands.Count)
-                return Fail(out error, "Save state does not identify an active command checkpoint.");
-
-            CommandBase activeCommand = activeScenario.Commands[activeFrame.CommandIndex];
-            if (activeCommand is not CommandTextDialogue && activeCommand is not CommandChoice)
-                return Fail(out error, "Save state active command does not support a production checkpoint.");
-
-            if (state.CommandPhase == ScenarioCommandPhase.Completed)
-                return TryValidateCompletedChoice(state, activeFrame, activeCommand, out error);
-
             error = null;
-            return true;
-        }
+            if (state.CommandPhase != ScenarioCommandPhase.Completed) return true;
 
-        private bool TryValidateCompletedChoice(SequencerState state, ScenarioFrame activeFrame, CommandBase activeCommand,
-            out string error)
-        {
             string picked = state.PickedChoiceTargetId;
-            if (activeCommand is not CommandChoice choice || choice.NestsTarget || string.IsNullOrEmpty(picked))
+            if (string.IsNullOrEmpty(picked))
                 return Fail(out error, "Save state marks a choice checkpoint completed without the picked target.");
 
-            if (choice.Choices == null || !choice.Choices.Exists(option =>
-                    option != null && string.Equals(option.ResolvedTargetId, picked, StringComparison.Ordinal)))
-                return Fail(out error, $"Save state picked target '{picked}' is no longer an option of the active choice.");
-
-            if (!Database.SoScenarios.ContainsKey(picked) && !Database.TextScenarios.ContainsKey(picked))
-                return Fail(out error, $"Save state picked target '{picked}' is not in the scenario database.");
-
+            ScenarioFrame activeFrame = state.CallStack[state.CallStack.Count - 1];
             ScenarioDecision recorded = state.DecisionHistory.FindLast(decision =>
                 decision != null && decision.CommandIndex == activeFrame.CommandIndex &&
                 decision.InvocationOrdinal == activeFrame.InvocationOrdinal &&
@@ -138,7 +112,6 @@ namespace ScenarioEngine
             if (recorded == null || !string.Equals(recorded.TargetScenarioId, picked, StringComparison.Ordinal))
                 return Fail(out error, "Save state picked target does not match the recorded decision for the active choice.");
 
-            error = null;
             return true;
         }
 

@@ -185,7 +185,9 @@ namespace ScenarioEngine
             ScenarioFrame savedFrame = restorePath.Dequeue();
             startIndex = savedFrame.CommandIndex;
             invocationOrdinal = savedFrame.InvocationOrdinal;
-            if (startIndex >= 0 && startIndex < scenario.Commands.Count) return true;
+            bool resumesAfterLastCommand = startIndex == scenario.Commands.Count && restorePath.Count == 0;
+            if (resumesAfterLastCommand) IsRestoring = false;
+            if (resumesAfterLastCommand || (startIndex >= 0 && startIndex < scenario.Commands.Count)) return true;
 
             ReportFailure(scenario.ScenarioId, startIndex, null, "restore",
                 $"Saved command index {startIndex} is outside this scenario's command range.");
@@ -272,6 +274,44 @@ namespace ScenarioEngine
 
             if (!resumedSavedScenario && LastFailure == null && !command.HasError)
                 command.MarkFailed($"{command.GetType().Name}: ResumeSavedNestAsync did not nest the saved scenario '{savedScenarioId}'.");
+        }
+
+        internal void SkipSavedNestedScenario(CommandBase command, string scenarioId)
+        {
+            bool isSavedChild = _savedChildFrames != null && _savedChildFrames.Count > 0 &&
+                                string.Equals(_savedChildFrames.Peek().ScenarioId, scenarioId, StringComparison.Ordinal);
+            if (!isSavedChild)
+            {
+                command.MarkFailed($"{command.GetType().Name}: the saved scenario '{scenarioId}' is no longer one of its targets.");
+                return;
+            }
+
+            ScenarioFrame parent = _currentStack[_currentStack.Count - 1];
+            List<ScenarioMovedFrame> movedFrames = new List<ScenarioMovedFrame>
+            {
+                new ScenarioMovedFrame
+                {
+                    ScenarioId = parent.ScenarioId,
+                    SavedCommandIndex = FindSavedCommandIndex(parent),
+                    CommandIndex = parent.CommandIndex + 1,
+                    Reason = ScenarioFrameMoveReason.ResumedAfterNestCommand,
+                },
+            };
+            while (_savedChildFrames.Count > 0)
+            {
+                ScenarioFrame child = _savedChildFrames.Dequeue();
+                movedFrames.Add(new ScenarioMovedFrame
+                {
+                    ScenarioId = child.ScenarioId,
+                    SavedCommandIndex = FindSavedCommandIndex(child),
+                    Reason = movedFrames.Count == 1 ? ScenarioFrameMoveReason.NoLongerANestTarget : ScenarioFrameMoveReason.ParentFrameMoved,
+                });
+            }
+
+            _savedChildFrames = null;
+            _savedPickedChoiceTargetId = null;
+            IsRestoring = false;
+            ReportMovedFrames(movedFrames);
         }
 
         public UniTask ExecuteNestedScenarioAsync(IScenario scenario, CancellationToken ct)

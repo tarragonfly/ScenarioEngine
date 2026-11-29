@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Cysharp.Threading.Tasks;
+
 using UnityEditor;
 using UnityEditor.UIElements;
 
@@ -9,7 +11,6 @@ using UnityEngine.UIElements;
 
 namespace ScenarioEngine.Editor
 {
-    /// <summary>The Test tab: starts a test play from the selected step and keeps the choices, variables and random seed used for test runs, plus the Playback Log.</summary>
     internal sealed class ScenarioTestPlayTab
     {
         private readonly ScenarioEditorWindow _owner;
@@ -22,6 +23,11 @@ namespace ScenarioEngine.Editor
         private PopupField<string> _overrideKeyField;
         private TextField _overrideValueField;
         private IntegerField _previewRandomSeedField;
+        private Button _captureSaveButton;
+        private Button _restoreSaveButton;
+        private Label _testSaveStatusLabel;
+
+        private const string TestSaveSessionKey = "ScenarioEngine.TestPlay.CapturedSave";
 
         internal ScenarioTestPlayTab(ScenarioEditorWindow owner)
         {
@@ -31,6 +37,7 @@ namespace ScenarioEngine.Editor
         internal void Build(VisualElement parent)
         {
             AddStartControls(parent);
+            AddTestSaveControls(parent);
             AddTestChoices(parent);
             AddTestVariables(parent);
             AddRandomSeed(parent);
@@ -69,6 +76,69 @@ namespace ScenarioEngine.Editor
                     : ScenarioPreviewStartMode.StartCleanAtSelection;
             });
             parent.Add(startMode);
+        }
+
+        private void AddTestSaveControls(VisualElement parent)
+        {
+            parent.Add(ScenarioEditorElements.CreateSectionHeader("Test Save"));
+            Label hint = new Label("Capture a save while a test plays. Edit and save the scenario, test again, then restore the save to see where it lands. Moved steps go to the Console right away and are listed here when the restored test ends.");
+            hint.AddToClassList("scenario-editor__hint");
+            parent.Add(hint);
+
+            VisualElement row = new VisualElement();
+            row.AddToClassList("scenario-editor__row");
+            _captureSaveButton = new Button(() => CaptureTestSaveAsync().Forget()) { text = "Capture Save" };
+            _captureSaveButton.tooltip = "Save the running test at the current dialogue line or choice.";
+            row.Add(_captureSaveButton);
+            _restoreSaveButton = new Button(() => RestoreTestSaveAsync().Forget()) { text = "Restore Save" };
+            _restoreSaveButton.tooltip = "Load the captured save into the running test, using the scenarios as they are saved now.";
+            row.Add(_restoreSaveButton);
+            parent.Add(row);
+
+            _testSaveStatusLabel = new Label();
+            _testSaveStatusLabel.AddToClassList("scenario-editor__hint");
+            parent.Add(_testSaveStatusLabel);
+            UpdateTestSaveButtons();
+        }
+
+        private void UpdateTestSaveButtons()
+        {
+            ScenarioRunner runner = ScenarioRuntimeTraceBridge.Runner;
+            bool isPlaying = EditorApplication.isPlaying && runner != null;
+            _captureSaveButton?.SetEnabled(isPlaying && runner.IsRunning);
+            _restoreSaveButton?.SetEnabled(isPlaying && !string.IsNullOrEmpty(SessionState.GetString(TestSaveSessionKey, null)));
+        }
+
+        private async UniTaskVoid CaptureTestSaveAsync()
+        {
+            ScenarioRunner runner = ScenarioRuntimeTraceBridge.Runner;
+            if (runner == null) return;
+            ScenarioStateCaptureResult capture = await runner.CaptureStateAsync();
+            if (capture.Status != ScenarioCaptureStatus.Captured)
+            {
+                _testSaveStatusLabel.text = capture.Message;
+                return;
+            }
+
+            SessionState.SetString(TestSaveSessionKey, JsonUtility.ToJson(capture.State));
+            ScenarioFrame top = capture.State.CallStack[capture.State.CallStack.Count - 1];
+            _testSaveStatusLabel.text = $"Captured a save at '{top.ScenarioId}' step {top.CommandIndex + 1}.";
+            UpdateTestSaveButtons();
+        }
+
+        private async UniTaskVoid RestoreTestSaveAsync()
+        {
+            ScenarioRunner runner = ScenarioRuntimeTraceBridge.Runner;
+            string json = SessionState.GetString(TestSaveSessionKey, null);
+            if (runner == null || string.IsNullOrEmpty(json)) return;
+
+            _testSaveStatusLabel.text = "Restored the captured save. Moved steps are in the Console and are listed here when the restored test ends.";
+            ScenarioRunResult result = await runner.RestoreStateAsync(JsonUtility.FromJson<SequencerState>(json));
+            if (_testSaveStatusLabel == null) return;
+            List<string> lines = new List<string> { $"Restore ended: {result.Status}. {result.Message}" };
+            foreach (ScenarioMovedFrame moved in result.MovedFrames) lines.Add(moved.ToString());
+            if (result.MovedFrames.Count == 0) lines.Add("Every saved step was found where it was saved.");
+            _testSaveStatusLabel.text = string.Join("\n", lines);
         }
 
         private void AddTestChoices(VisualElement parent)
@@ -139,7 +209,6 @@ namespace ScenarioEngine.Editor
             parent.Add(_previewRandomSeedField);
         }
 
-        /// <summary>Preset type, then the type inferred from scenario assignments; null when neither knows the key.</summary>
         private VariableType? GetTestVariableType(string key) => _owner.Index?.ValidationInputs.GetVariableType(key);
 
         private string FormatVariableChoice(string key)
@@ -192,6 +261,7 @@ namespace ScenarioEngine.Editor
         internal void Rebuild()
         {
             if (_traceList == null || _overrideList == null) return;
+            UpdateTestSaveButtons();
             _traceList.Clear();
             bool showTechnicalDetails = ScenarioEditorWindow.ShowTechnicalDetails;
             IReadOnlyList<ScenarioTraceEvent> events = ScenarioRuntimeTraceBridge.Events;
@@ -212,7 +282,6 @@ namespace ScenarioEngine.Editor
                 _overrideList.Add(BuildTestVariableRow(overrides[overrideIndex], overrideIndex));
         }
 
-        /// <summary>One Playback Log row that jumps to its step, plus condition and decision details when technical details are on.</summary>
         private void AddPlaybackLogRow(ScenarioTraceEvent traceEvent, bool showTechnicalDetails)
         {
             string text = showTechnicalDetails ? FormatRawTraceEvent(traceEvent) : DescribeTraceEvent(traceEvent);
@@ -235,7 +304,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        /// <summary>Playback Log detail lines: the if: expression and its variable reads, or each listed condition's result.</summary>
         private void AddPlaybackConditionDetails(ScenarioConditionGroupEvaluation evaluation)
         {
             if (evaluation == null) return;
@@ -256,7 +324,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        /// <summary>One row under Test Variables: the value set for test runs and its Remove button.</summary>
         private VisualElement BuildTestVariableRow(ScenarioPreviewSettings.VariableOverride value, int overrideIndex)
         {
             int capturedIndex = overrideIndex;
@@ -299,7 +366,6 @@ namespace ScenarioEngine.Editor
             return $"{location}{traceEvent.Kind}: {traceEvent.Message}{detail}";
         }
 
-        /// <summary>One plain sentence per playback event; null hides bookkeeping events from writers.</summary>
         internal static string DescribeTraceEvent(ScenarioTraceEvent traceEvent)
         {
             string step = traceEvent.CommandIndex >= 0
@@ -335,7 +401,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        /// <summary>Reads the target from runtime messages shaped like "... -> 'Target'.".</summary>
         private static string ReadQuotedTarget(string message)
         {
             if (string.IsNullOrEmpty(message)) return null;
@@ -368,10 +433,6 @@ namespace ScenarioEngine.Editor
                     "None yet. When Play from the beginning reaches a choice, you pick the option here."));
         }
 
-        /// <summary>
-        /// Asks which option a blocked test run should take, with one button per option. Picking one
-        /// replaces any saved answer for the same choice and visit.
-        /// </summary>
         private void AddPendingChoiceQuestion(ScenarioPreviewChoice question, List<ScenarioPreviewDecision> decisions,
             string rootId, bool working, bool showTechnicalDetails)
         {
@@ -411,7 +472,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        /// <summary>One row under Choices for Test Runs: a saved answer and its Remove button.</summary>
         private VisualElement BuildSavedChoiceRow(ScenarioPreviewDecision decision, List<ScenarioPreviewDecision> decisions,
             string rootId, bool working, bool showTechnicalDetails)
         {
@@ -505,7 +565,6 @@ namespace ScenarioEngine.Editor
             IScenario workingScenario = null;
             if (_owner.TextBuffer != null && _owner.TextBuffer.IsDirty)
             {
-                // Preview owns a parsed copy; later card edits must not mutate the validated run.
                 ScenarioTextDocument previewDocument = ScenarioTextParser.ParseDocument(_owner.TextBuffer.Text, _owner.TextBuffer.ScenarioId);
                 workingScenario = new TextScenario(_owner.TextBuffer.ScenarioId, new List<CommandBase>(previewDocument.Commands));
             }

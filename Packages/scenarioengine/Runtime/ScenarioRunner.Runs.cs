@@ -122,22 +122,96 @@ namespace ScenarioEngine
             }
 
             string rootScenarioId = state.CallStack[0].ScenarioId;
-            IScenario rootScenario = Database.GetScenario(rootScenarioId);
-            if (rootScenario == null)
+            SavedFrameMatch match = SavedFrameMatcher.Match(Database, state);
+            if (match.Problem != null) return UniTask.FromResult(RejectOperation(rootScenarioId, -1, "restore", match.Problem));
+            if (match.StartsOver) return StartOverAsync(state, match.MovedFrames, ++_runRequestCount);
+
+            state.CallStack = match.CallStack;
+            if (!match.KeepsPickedChoice)
             {
-                return UniTask.FromResult(RejectOperation(rootScenarioId, -1, "restore", "Root scenario was not found in the database."));
+                state.CommandPhase = ScenarioCommandPhase.Active;
+                state.PickedChoiceTargetId = null;
             }
 
+            IScenario rootScenario = Database.GetScenario(rootScenarioId);
             string stageProblem = FindSavedStageProblem(state.StageJson);
             if (stageProblem != null) return UniTask.FromResult(RejectOperation(rootScenarioId, -1, "restore", stageProblem));
 
-            return RestoreRequestAsync(state, rootScenario, ++_runRequestCount);
+            return RestoreRequestAsync(state, rootScenario, match.MovedFrames, ++_runRequestCount);
+        }
+
+        private async UniTask<ScenarioRunResult> StartOverAsync(SequencerState state, List<ScenarioMovedFrame> movedFrames,
+            long runRequestNumber)
+        {
+            string rootScenarioId = state.CallStack[0].ScenarioId;
+            await ReplaceActiveRunAsync();
+            if (runRequestNumber != _runRequestCount)
+                return PublishResult(CreateResult(ScenarioRunStatus.Replaced, rootScenarioId, -1, "restore", "Superseded by a newer request."));
+
+            LastFailure = null;
+            LoadSavedBlackboard(state);
+            ScenarioRunResult result = await StartOverWithSavedSceneEffectsAsync(state, rootScenarioId);
+            result.MovedFrames.AddRange(movedFrames);
+            LogMovedFrames(movedFrames);
+            LastResult = result;
+            return PublishResult(result);
+        }
+
+        private async UniTask<ScenarioRunResult> StartOverWithSavedSceneEffectsAsync(SequencerState state, string rootScenarioId)
+        {
+            string effectProblem = FindSavedSceneEffectProblem(state.SceneEffects);
+            if (effectProblem != null) ReportFailure(rootScenarioId, -1, null, "restore", effectProblem);
+            else
+            {
+                await RevertSceneEffectsMissingFromAsync(state.SceneEffects, CancellationToken.None);
+                await ApplySavedSceneEffectsAsync(state.SceneEffects, rootScenarioId, CancellationToken.None);
+            }
+
+            if (LastFailure != null)
+                return CreateResult(ScenarioRunStatus.Failed, rootScenarioId, -1, "restore", LastFailure.Message);
+            return CreateResult(ScenarioRunStatus.StartOver, rootScenarioId, -1, "restore",
+                "None of the saved scenarios exists anymore. The saved variables and scene effects are loaded; start a scenario to continue.");
+        }
+
+        private void ReportMovedFrames(List<ScenarioMovedFrame> movedFrames)
+        {
+            LogMovedFrames(movedFrames);
+            if (_activeResult == null) return;
+            foreach (ScenarioMovedFrame moved in movedFrames)
+            {
+                int earlierMove = _activeResult.MovedFrames.FindIndex(earlier =>
+                    string.Equals(earlier.ScenarioId, moved.ScenarioId, StringComparison.Ordinal));
+                if (earlierMove >= 0) _activeResult.MovedFrames[earlierMove] = moved;
+                else _activeResult.MovedFrames.Add(moved);
+            }
+        }
+
+        private int FindSavedCommandIndex(ScenarioFrame frame)
+        {
+            ScenarioMovedFrame earlier = _activeResult?.MovedFrames.Find(moved =>
+                string.Equals(moved.ScenarioId, frame.ScenarioId, StringComparison.Ordinal));
+            return earlier?.SavedCommandIndex ?? frame.CommandIndex;
+        }
+
+        private void LogMovedFrames(List<ScenarioMovedFrame> movedFrames)
+        {
+            if (!Debug.isDebugBuild) return;
+            foreach (ScenarioMovedFrame moved in movedFrames)
+                Debug.Log($"[ScenarioRunner] Restore: {moved}", this);
         }
 
         private void FollowScenarioRenames(SequencerState state)
         {
             foreach (ScenarioFrame frame in state.CallStack ?? new List<ScenarioFrame>())
-                if (frame != null) frame.ScenarioId = Database.FindRenamedId(frame.ScenarioId);
+            {
+                if (frame == null) continue;
+                frame.ScenarioId = Database.FindRenamedId(frame.ScenarioId);
+                frame.CommandFingerprint = ScenarioCommandFingerprints.MapScenarioIds(frame.CommandFingerprint, Database.FindRenamedId);
+                frame.FingerprintsBefore = frame.FingerprintsBefore?.ConvertAll(fingerprint =>
+                    ScenarioCommandFingerprints.MapScenarioIds(fingerprint, Database.FindRenamedId));
+                frame.FingerprintsAfter = frame.FingerprintsAfter?.ConvertAll(fingerprint =>
+                    ScenarioCommandFingerprints.MapScenarioIds(fingerprint, Database.FindRenamedId));
+            }
             foreach (ScenarioInvocationCount count in state.InvocationCounts ?? new List<ScenarioInvocationCount>())
                 if (count != null) count.ScenarioId = Database.FindRenamedId(count.ScenarioId);
             foreach (ScenarioDecision decision in state.DecisionHistory ?? new List<ScenarioDecision>())
@@ -150,7 +224,8 @@ namespace ScenarioEngine
             state.PickedChoiceTargetId = Database.FindRenamedId(state.PickedChoiceTargetId);
         }
 
-        private async UniTask<ScenarioRunResult> RestoreRequestAsync(SequencerState state, IScenario rootScenario, long runRequestNumber)
+        private async UniTask<ScenarioRunResult> RestoreRequestAsync(SequencerState state, IScenario rootScenario,
+            List<ScenarioMovedFrame> movedFrames, long runRequestNumber)
         {
             bool hadStage = AttachedStage != null;
             string lookProblem = FindSavedLookProblem(state.StageJson);
@@ -165,6 +240,7 @@ namespace ScenarioEngine
 
             ResetState(null, rootScenario.ScenarioId, CancellationToken.None);
             if (_activeResult != null) _activeResult.ExecutionMode = "restore";
+            ReportMovedFrames(movedFrames);
             ScenarioRunResult result;
             try
             {
@@ -203,7 +279,7 @@ namespace ScenarioEngine
             }
 
             await RevertSceneEffectsMissingFromAsync(state.SceneEffects, _cts.Token);
-            if (!await ApplySavedSceneEffectsAsync(state.SceneEffects, rootScenario, _cts.Token)) return;
+            if (!await ApplySavedSceneEffectsAsync(state.SceneEffects, rootScenario.ScenarioId, _cts.Token)) return;
             Queue<ScenarioFrame> restoreQueue = new Queue<ScenarioFrame>(CloneFrames(state.CallStack));
             await RunScenarioChainAsync(rootScenario, _cts.Token, restoreQueue);
         }
@@ -305,7 +381,7 @@ namespace ScenarioEngine
         private static bool IsSameSceneObject(SavedSceneEffect left, SavedSceneEffect right) =>
             left.Key == right.Key || left.TracksTarget && right.TracksTarget && left.Target == right.Target;
 
-        private async UniTask<bool> ApplySavedSceneEffectsAsync(IReadOnlyList<SavedSceneEffect> effects, IScenario rootScenario,
+        private async UniTask<bool> ApplySavedSceneEffectsAsync(IReadOnlyList<SavedSceneEffect> effects, string rootScenarioId,
             CancellationToken ct)
         {
             if (effects == null) return true;
@@ -318,7 +394,7 @@ namespace ScenarioEngine
                 ct.ThrowIfCancellationRequested();
                 if (problem == null) continue;
 
-                ReportFailure(rootScenario.ScenarioId, -1, null, "restore", DescribeSceneEffectProblem(effect, problem));
+                ReportFailure(rootScenarioId, -1, null, "restore", DescribeSceneEffectProblem(effect, problem));
                 return false;
             }
 
@@ -484,12 +560,17 @@ namespace ScenarioEngine
             return null;
         }
 
-        private void ApplySavedState(SequencerState state)
+        private void LoadSavedBlackboard(SequencerState state)
         {
             Blackboard.Clear();
             ApplyPreset(_defaultPreset);
             if (!string.IsNullOrEmpty(state.BlackboardJson))
                 Blackboard.LoadFromJson(state.BlackboardJson);
+        }
+
+        private void ApplySavedState(SequencerState state)
+        {
+            LoadSavedBlackboard(state);
             _random.State = state.RandomState;
             foreach (ScenarioDecision decision in state.DecisionHistory)
                 if (decision != null) _decisionHistory.Add(decision.Clone());
@@ -527,7 +608,7 @@ namespace ScenarioEngine
 
             SequencerState state = new SequencerState
             {
-                CallStack = CloneFrames(_currentStack),
+                CallStack = CaptureFrames(),
                 InvocationCounts = CloneInvocationCounts(),
                 BlackboardJson = Blackboard.ToJson(),
                 BlackboardSchemaHash = GetBlackboardSchemaHash(),
@@ -728,6 +809,21 @@ namespace ScenarioEngine
             }
 
             return true;
+        }
+
+        private List<ScenarioFrame> CaptureFrames()
+        {
+            List<ScenarioFrame> frames = CloneFrames(_currentStack);
+            for (int frameIndex = 0; frameIndex < frames.Count; frameIndex++)
+            {
+                ScenarioFrame frame = frames[frameIndex];
+                IReadOnlyList<CommandBase> commands = _currentScenarioInstances[frameIndex].Commands;
+                frame.CommandFingerprint = ScenarioCommandFingerprints.Of(commands[frame.CommandIndex]);
+                frame.FingerprintsBefore = ScenarioCommandFingerprints.Before(commands, frame.CommandIndex);
+                frame.FingerprintsAfter = ScenarioCommandFingerprints.After(commands, frame.CommandIndex);
+            }
+
+            return frames;
         }
 
         private static List<ScenarioFrame> CloneFrames(IReadOnlyList<ScenarioFrame> frames)

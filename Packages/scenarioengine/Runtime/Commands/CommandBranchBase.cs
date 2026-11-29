@@ -64,7 +64,7 @@ namespace ScenarioEngine
         protected UniTask ResumeSavedBranchNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct)
         {
             if (IsBranchTarget(scenarioId)) return NestScenarioAsync(scenarioRunner, scenarioId, ct);
-            FailSavedNestNotATarget(scenarioId);
+            SkipSavedNestedScenario(scenarioRunner, scenarioId);
             return UniTask.CompletedTask;
         }
 

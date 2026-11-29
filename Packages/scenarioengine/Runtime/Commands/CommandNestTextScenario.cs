@@ -24,7 +24,7 @@ namespace ScenarioEngine
         public override UniTask ResumeSavedNestAsync(ScenarioRunner scenarioRunner, string scenarioId, CancellationToken ct)
         {
             if (string.Equals(scenarioId, TargetTextScenarioId, StringComparison.Ordinal)) return ExecuteAsync(scenarioRunner, ct);
-            FailSavedNestNotATarget(scenarioId);
+            SkipSavedNestedScenario(scenarioRunner, scenarioId);
             return UniTask.CompletedTask;
         }
 

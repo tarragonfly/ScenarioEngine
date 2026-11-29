@@ -12,6 +12,7 @@ namespace ScenarioEngine
         Failed,
         Replaced,
         PreviewSetupBlocked,
+        StartOver,
     }
 
     [Serializable]
@@ -25,6 +26,34 @@ namespace ScenarioEngine
         public ScenarioRunStatus Status;
         public string Message;
         public string ExceptionDetails;
+        public List<ScenarioMovedFrame> MovedFrames = new List<ScenarioMovedFrame>();
+    }
+
+    public enum ScenarioFrameMoveReason
+    {
+        CommandFoundAtAnotherIndex,
+        ResumedAfterEarlierCommand,
+        ResumedAtScenarioStart,
+        ResumedAfterNestCommand,
+        PickedOptionRemoved,
+        ScenarioRemoved,
+        NoLongerANestTarget,
+        ParentFrameMoved,
+    }
+
+    [Serializable]
+    public sealed class ScenarioMovedFrame
+    {
+        public string ScenarioId;
+        public int SavedCommandIndex;
+        public int CommandIndex = -1;
+        public ScenarioFrameMoveReason Reason;
+
+        public override string ToString()
+        {
+            string resumes = CommandIndex < 0 ? "is no longer resumed" : $"resumes at step {CommandIndex + 1}";
+            return $"Saved frame '{ScenarioId}' step {SavedCommandIndex + 1} {resumes}: {Reason}.";
+        }
     }
 
     [Serializable]

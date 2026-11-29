@@ -259,7 +259,7 @@ public class CommandChoice : CommandBase
         ChoiceEntry option = NestsTarget ? FindOptionLeadingTo(scenarioId) : null;
         if (option == null)
         {
-            FailSavedNestNotATarget(scenarioId);
+            SkipSavedNestedScenario(scenarioRunner, scenarioId);
             return UniTask.CompletedTask;
         }
 
@@ -282,7 +282,7 @@ public class CommandChoice : CommandBase
             Fail($"saved target scenario '{targetId}' was not found.");
     }
 
-    private ChoiceEntry FindOptionLeadingTo(string scenarioId)
+    internal ChoiceEntry FindOptionLeadingTo(string scenarioId)
     {
         if (Choices == null || string.IsNullOrEmpty(scenarioId)) return null;
         foreach (ChoiceEntry entry in Choices)

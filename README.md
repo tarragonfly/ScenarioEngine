@@ -87,7 +87,7 @@ Dialogue lines, choice labels, choice reasons and character display names show `
 
 ## Game commands
 
-A game command derives from `CommandBase`, declares how it restores, and gets a text keyword from `[ScenarioKeyword]`. It reaches game services through an `ICommandPreparer`, which the runner calls right before every command in every mode:
+A game command derives from `CommandBase` and gets a text keyword from `[ScenarioKeyword]`. It reaches game services through an `ICommandPreparer`, which the runner calls right before every command in every mode:
 
 ```csharp
 [Serializable]
@@ -99,8 +99,6 @@ public sealed class CommandPlaySound : CommandBase
     public string ClipId;
 
     [NonSerialized] private IAudio _audio;
-
-    public override ScenarioRestorePolicy RestorePolicy => ScenarioRestorePolicy.Skip;
 
     public void UseAudio(IAudio audio) => _audio = audio;
 
@@ -115,7 +113,7 @@ public sealed class CommandPlaySound : CommandBase
 
 Give the runner a preparer with `runner.SetCommandPreparer(preparer)`. Report a failure with `Fail(message)` instead of throwing; a thrown exception stops the runner. To validate a game command's values, or the game's scenes, register callbacks with `ScenarioBuildValidator.RegisterProjectValidationCallbacks` from an editor assembly.
 
-Every command needs a `RestorePolicy`; validation rejects `Undefined`. Normal play, fast-forward and save restore are separate paths, and the blackboard is already restored before commands replay.
+Save restore starts each saved frame at its saved command and doesn't run the commands before it again. A command that changes the scene calls `runner.RecordSceneEffect` and overrides `ApplySavedSceneEffectAsync`, and restore applies the saved effect before it resumes. A command that nests a scenario overrides `ResumeSavedNestAsync`. `CaptureStateAsync` returns `NotSaveableNow` while a command without that override waits for a nested scenario.
 
 ## Sample
 
@@ -136,7 +134,8 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
 ## Known limits
 
 - A save is captured only at a dialogue line or a choice.
-- Any content edit invalidates a save, because restore compares content hashes.
+- Restore finds a saved position after text edits and inserted, removed or reordered commands, and lists the frames it moved in `ScenarioRunResult.MovedFrames`. A scenario that repeats the same lines in the same order more than 3 commands apart can restore to the wrong repeat.
+- Saves follow scenarios renamed with the Scenario Editor's rename tool. A rename made outside it isn't followed.
 - No game has shipped with save and restore yet.
 - Unity doesn't read a `link.xml` from a package folder. IL2CPP builds with code stripping need the command types preserved from the game's own `link.xml`.
 - Logic Preview runs game commands only with a Runner Prefab that has a command preparer.

@@ -271,7 +271,7 @@ namespace ScenarioEngine.Tests
         }
 
         [TestCase("Right", "does not match the recorded decision")]
-        [TestCase("Missing", "is no longer an option")]
+        [TestCase("Missing", "does not match the recorded decision")]
         public async Task CompletedChoiceSaveWithAnotherPick_IsRejected(string picked, string expectedProblem)
         {
             NewScenario("Left", Line("Left"));
@@ -896,7 +896,7 @@ namespace ScenarioEngine.Tests
         {
             if (scenarioId != ChildId)
             {
-                FailSavedNestNotATarget(scenarioId);
+                SkipSavedNestedScenario(scenarioRunner, scenarioId);
                 return;
             }
 
