@@ -15,7 +15,12 @@ if (-not (Test-Path -LiteralPath $EditorPath -PathType Leaf)) { throw "Unity $ve
 function Get-FileHashes([string] $folder) {
     $hashes = @{}
     Get-ChildItem -LiteralPath $folder -Recurse -File | ForEach-Object {
-        $hashes[$_.FullName.Substring($folder.Length).Replace('\', '/')] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        if ($_.Extension -eq '.asset') {
+            $text = [IO.File]::ReadAllText($_.FullName) -replace '(?m)^(\s*_databaseIdentity:)[^\r\n]*', '$1 '
+            $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))
+        }
+        $hashes[$_.FullName.Substring($folder.Length).Replace('\', '/')] = $hash
     }
     return $hashes
 }

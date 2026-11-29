@@ -306,7 +306,6 @@ namespace ScenarioEngine
             ScenarioDecision decision = new ScenarioDecision
             {
                 ScenarioId = command.OwnerScenarioId,
-                ScenarioContentHash = Database != null ? Database.GetContentHash(command.OwnerScenarioId) : null,
                 InvocationOrdinal = _currentStack.Count == 0 ? 0 : _currentStack[_currentStack.Count - 1].InvocationOrdinal,
                 CommandIndex = command.CommandIndex,
                 VisitOrdinal = visitOrdinal,
@@ -320,10 +319,6 @@ namespace ScenarioEngine
             RecordTrace(ScenarioTraceEventKind.ChoiceSelected, command.OwnerScenarioId, command.CommandIndex,
                 $"Choice {DescribeChoice(choice.ChoiceId, selectedIndex)} selected -> '{choice.ResolvedTargetId}'.", null, decision);
         }
-
-        /// <summary>Choice IDs are optional; an unnamed option matches only another unnamed option.</summary>
-        internal static bool IsSameChoiceId(string left, string right)
-            => string.Equals(string.IsNullOrEmpty(left) ? null : left, string.IsNullOrEmpty(right) ? null : right, StringComparison.Ordinal);
 
         internal static string DescribeChoice(string choiceId, int optionIndex)
             => string.IsNullOrEmpty(choiceId) ? $"option {optionIndex + 1}" : $"'{choiceId}'";

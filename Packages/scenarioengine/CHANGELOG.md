@@ -31,6 +31,11 @@
   - Scene effects carry across runs like the blackboard. `ScenarioRunOptions.ResetBlackboard` and `ScenarioRunner.ClearSceneEffects` clear them.
 - Breaking: `ScenarioRestorePolicy`, `CommandBase.RestorePolicy`, `CommandBase.ExecuteStateRestoreAsync`, `ScenarioRunner.TryGetRestoredDecision`, the `SCN-RESTORE-POLICY` diagnostic and the `restorePolicy` parameter of the `CallbackCommand` test helper are removed. Remove the overrides from custom commands, and record a scene effect in any custom command whose effect has to survive a load.
 - Breaking: `SequencerState.CurrentVersion` is 8. Saves from version 7 are rejected.
+- Saves store no content hashes. `ScenarioFrame.ScenarioContentHash` and `ScenarioDecision.ScenarioContentHash` are removed, and an edited scenario no longer fails a restore by itself. `ScenarioDatabase.GetContentHash` stays for the editor's preview caches.
+- Restore doesn't validate `DecisionHistory`. It stays in the save as a record for game code. A completed choice save still needs a recorded decision that matches its pick.
+- `ScenarioDatabase.DatabaseIdentity` is a random ID. It no longer falls back to the asset name, so renaming the database asset keeps its saves. The database updater writes an ID once into a database that has none or still has the old `ScenarioDatabase` default. Reset in the Inspector keeps the ID and the recorded renames. The Basic Dialogue sample ships its database without an ID, so each project writes its own.
+- The rename tool records each scenario rename in `ScenarioDatabase.RenamedScenarios`. Restore maps saved scenario IDs through `ScenarioDatabase.FindRenamedId`, so saves follow renamed text and asset scenarios. A rename made outside the tool isn't recorded. The rename backs up the database with the scenario files and restores it when the rename fails. When a scenario takes an ID that was renamed away, the updater removes that rename and logs a warning: saves made inside the old scenario then load the new one.
+- Breaking: `SequencerState.CurrentVersion` is 9. Saves from version 8 are rejected.
 
 ## 0.2.0 - 2026-11-28
 

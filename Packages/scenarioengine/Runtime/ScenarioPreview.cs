@@ -159,7 +159,6 @@ namespace ScenarioEngine
     public sealed class ScenarioDecision
     {
         public string ScenarioId;
-        public string ScenarioContentHash;
         public int InvocationOrdinal;
         public int CommandIndex;
         public int VisitOrdinal;

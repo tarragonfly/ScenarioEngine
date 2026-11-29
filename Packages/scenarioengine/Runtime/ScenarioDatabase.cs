@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using ScenarioEngine.Inspector;
 using UnityEngine;
+using Object = UnityEngine.Object;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -10,12 +12,20 @@ namespace ScenarioEngine
 [CreateAssetMenu(fileName = "ScenarioDatabase", menuName = "Scenario Engine/ScenarioDatabase")]
 public class ScenarioDatabase : ScriptableObject
 {
-    [SerializeField, Tooltip("Stable identity used to reject saves created against another scenario catalog.")]
-    private string _databaseIdentity = "ScenarioDatabase";
+    private const string OldDefaultDatabaseIdentity = "ScenarioDatabase";
 
-    public string DatabaseIdentity => string.Equals(_databaseIdentity, "ScenarioDatabase", System.StringComparison.Ordinal)
-        ? name
-        : _databaseIdentity;
+    [SerializeField, ReadOnly, Tooltip("Random ID written once when the database is created. Restore rejects saves made with another database.")]
+    private string _databaseIdentity;
+
+    public string DatabaseIdentity => _databaseIdentity;
+
+    [SerializeField, ReadOnly, Tooltip("Scenario IDs changed by the rename tool, oldest first. Restore follows them to find a saved scenario under its new ID.")]
+    private List<RenamedScenario> _renamedScenarios = new();
+
+    public IReadOnlyList<RenamedScenario> RenamedScenarios => _renamedScenarios;
+
+    [NonSerialized] private string _identityBeforeReset;
+    [NonSerialized] private List<RenamedScenario> _renamesBeforeReset = new();
 
     [Header("SoScenario Assets")]
     [InfoBox("Automatically populated by the ScenarioDatabaseUpdater.")]
@@ -41,13 +51,9 @@ public class ScenarioDatabase : ScriptableObject
 
     private readonly Dictionary<string, TextScenario> _parsedTextScenarios = new();
 
-    /// <summary>Type of a variable that scenarios introduce without a preset entry, or null when it is not listed.</summary>
     public VariableType? GetInferredVariableType(string key) => InferredVariable.FindType(InferredVariables, key);
     private readonly Dictionary<string, string> _parsedTextSourceHashes = new();
 
-    // Unified lookup (checks both dictionaries).
-
-    /// <summary>Returns the scenario matching <paramref name="id"/> from either dictionary, or null.</summary>
     public IScenario GetScenario(string id)
     {
         if (SoScenarios.ContainsKey(id)) return GetSoScenario(id);
@@ -63,8 +69,6 @@ public class ScenarioDatabase : ScriptableObject
         ReportMissingId(id, callingCommand);
         return null;
     }
-
-    // Typed getters.
 
     public SoScenario GetSoScenario(string id, CommandBase callingCommand = null)
     {
@@ -96,8 +100,6 @@ public class ScenarioDatabase : ScriptableObject
             "Referenced TextAsset is not registered in the scenario catalog.");
     }
 
-    // Error reporting.
-
     private void ReportMissingId(string id, CommandBase callingCommand)
     {
         string commandType  = callingCommand.GetType().Name;
@@ -124,6 +126,64 @@ public class ScenarioDatabase : ScriptableObject
         }
 #endif
     }
+
+    public bool ContainsScenario(string id) => SoScenarios.ContainsKey(id) || TextScenarios.ContainsKey(id);
+
+    public string FindRenamedId(string scenarioId)
+    {
+        string id = scenarioId;
+        HashSet<string> followed = new HashSet<string>(StringComparer.Ordinal);
+        while (!string.IsNullOrEmpty(id) && !ContainsScenario(id) && followed.Add(id))
+        {
+            RenamedScenario rename = _renamedScenarios.FindLast(entry => entry != null && entry.OldId == id);
+            if (rename == null) break;
+            id = rename.NewId;
+        }
+
+        return id;
+    }
+
+    internal void RecordRename(string oldId, string newId)
+    {
+        _renamedScenarios.RemoveAll(entry => entry == null || entry.OldId == newId);
+        _renamedScenarios.Add(new RenamedScenario { OldId = oldId, NewId = newId });
+        KeepValuesForReset();
+    }
+
+    internal List<RenamedScenario> RemoveRenamesOfReusedIds()
+    {
+        List<RenamedScenario> reused = _renamedScenarios.FindAll(entry => entry != null && ContainsScenario(entry.OldId));
+        if (reused.Count == 0) return reused;
+        _renamedScenarios.RemoveAll(reused.Contains);
+        KeepValuesForReset();
+        return reused;
+    }
+
+    internal bool AssignRandomIdentityIfMissing()
+    {
+        if (!string.IsNullOrEmpty(_databaseIdentity) &&
+            !string.Equals(_databaseIdentity, OldDefaultDatabaseIdentity, StringComparison.Ordinal)) return false;
+        _databaseIdentity = NewDatabaseIdentity();
+        KeepValuesForReset();
+        return true;
+    }
+
+    private void OnEnable() => KeepValuesForReset();
+
+    private void Reset()
+    {
+        _databaseIdentity = string.IsNullOrEmpty(_identityBeforeReset) ? NewDatabaseIdentity() : _identityBeforeReset;
+        _renamedScenarios = new List<RenamedScenario>(_renamesBeforeReset);
+        KeepValuesForReset();
+    }
+
+    private void KeepValuesForReset()
+    {
+        _identityBeforeReset = _databaseIdentity;
+        _renamesBeforeReset = new List<RenamedScenario>(_renamedScenarios ?? new List<RenamedScenario>());
+    }
+
+    private static string NewDatabaseIdentity() => Guid.NewGuid().ToString("N");
 
     public void ClearParsedTextCache()
     {
@@ -156,7 +216,7 @@ public class ScenarioDatabase : ScriptableObject
         if (_parsedTextScenarios.TryGetValue(id, out TextScenario parsed))
         {
             if (_parsedTextSourceHashes.TryGetValue(id, out string cachedSourceHash) &&
-                string.Equals(sourceHash, cachedSourceHash, System.StringComparison.Ordinal))
+                string.Equals(sourceHash, cachedSourceHash, StringComparison.Ordinal))
                 return parsed;
 
             _parsedTextScenarios.Remove(id);
@@ -190,8 +250,14 @@ public class ScenarioDatabase : ScriptableObject
     }
 }
 
-/// <summary>A variable introduced by scenario assignments rather than the blackboard preset.</summary>
-[System.Serializable]
+[Serializable]
+public class RenamedScenario
+{
+    public string OldId;
+    public string NewId;
+}
+
+[Serializable]
 public class InferredVariable
 {
     public string Key;
@@ -203,7 +269,7 @@ public class InferredVariable
         for (int index = 0; index < variables.Count; index++)
         {
             InferredVariable variable = variables[index];
-            if (variable != null && string.Equals(variable.Key, key, System.StringComparison.Ordinal)) return variable.Type;
+            if (variable != null && string.Equals(variable.Key, key, StringComparison.Ordinal)) return variable.Type;
         }
         return null;
     }

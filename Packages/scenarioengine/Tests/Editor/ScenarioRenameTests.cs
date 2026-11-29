@@ -13,6 +13,7 @@ namespace ScenarioEngine.Editor.Tests
     public sealed class ScenarioRenameTests
     {
         private const string Root = "Assets/__ScenarioRenameTests";
+        private const string DatabasePath = Root + "/Database/Database.asset";
         private string _settings;
         private string _targetGuid;
         private string _callerGuid;
@@ -26,6 +27,9 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(Directory.Exists(Root), Is.False);
             _settings = EditorJsonUtility.ToJson(ScenarioEngineSettings.instance);
             AssetDatabase.CreateFolder("Assets", "__ScenarioRenameTests");
+            AssetDatabase.CreateFolder(Root, "Database");
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<ScenarioDatabase>(), DatabasePath);
+            ScenarioEngineSettings.instance.ScenarioDatabasePath = DatabasePath;
             _store = new RenameFailureStore();
             _targetGuid = CreateText("Old", "# untouched\r\nNAR: Target\r\n");
             _callerGuid = CreateText("Caller", "// caller\r\n@nest scenario:Old\r\n@choice label:Leave target:Old\r\n");
@@ -106,6 +110,7 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(ReadFirstId(_targetGuid), Is.EqualTo(lineId));
             Assert.That(ReadFirstId(_callerGuid), Is.EqualTo(choiceId));
             Assert.That(File.Exists(ScenarioRename.RecoveryPath), Is.False);
+            AssertRecordedRename("Old", newId);
         }
 
         [TestCase("source")]
@@ -135,6 +140,7 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(AssetDatabase.LoadAssetAtPath<SoScenario>(Root + "/AssetRenamed.asset").ScenarioId, Is.EqualTo("AssetRenamed"));
             Assert.That(File.ReadAllText(Root + "/AssetReference.scn"), Does.Contain("target:\"AssetRenamed\""));
             Assert.That(ReadFirstId(callerGuid), Is.EqualTo(choiceId));
+            AssertRecordedRename("AssetCaller", "AssetRenamed");
         }
 
         [Test]
@@ -172,6 +178,13 @@ namespace ScenarioEngine.Editor.Tests
             Assert.Throws<InvalidOperationException>(() => ScenarioRename.Prepare(stale, _targetGuid, "Old", "New", _store));
             Assert.That(File.ReadAllText(Root + "/Caller.scn"), Does.EndWith("# external edit"));
             Assert.That(File.Exists(ScenarioRename.RecoveryPath), Is.False);
+        }
+
+        private static void AssertRecordedRename(string oldId, string newId)
+        {
+            AssetDatabase.ImportAsset(DatabasePath, ImportAssetOptions.ForceUpdate);
+            ScenarioDatabase database = AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(DatabasePath);
+            Assert.That(database.RenamedScenarios.Select(rename => (rename.OldId, rename.NewId)), Is.EqualTo(new[] { (oldId, newId) }));
         }
 
         private void AssertOriginalFiles()

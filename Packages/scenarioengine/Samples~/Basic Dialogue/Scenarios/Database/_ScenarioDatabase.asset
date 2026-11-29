@@ -12,7 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 509592b78543459787de8ac5a4e50556, type: 3}
   m_Name: _ScenarioDatabase
   m_EditorClassIdentifier: ScenarioEngine::ScenarioEngine.ScenarioDatabase
-  _databaseIdentity: ScenarioDatabase
+  _databaseIdentity: 
+  _renamedScenarios: []
   _soScenarios:
   - key: SampleEnding
     value: {fileID: 11400000, guid: cfafaad7ac0262642842cb7767c904ea, type: 2}

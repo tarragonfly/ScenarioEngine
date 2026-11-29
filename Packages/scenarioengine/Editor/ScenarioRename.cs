@@ -10,8 +10,6 @@ using UnityEngine;
 
 namespace ScenarioEngine.Editor
 {
-    // A rename spans sources, serialized assets, paths and line histories. Keep its exact
-    // backups outside Assets but inside the project so an interrupted rename blocks publication.
     internal sealed class ScenarioRename : IDisposable
     {
         internal const string RecoveryPath = "ProjectSettings/ScenarioRenameRecovery.json";
@@ -45,6 +43,7 @@ namespace ScenarioEngine.Editor
 
         private readonly HashSet<string> _affectedGuids = new HashSet<string>();
         private readonly List<string> _referenceDescriptions = new List<string>();
+        private string _databasePath;
 
         private ScenarioRename(ScenarioTextFileStore store) { _store = store; }
 
@@ -71,6 +70,7 @@ namespace ScenarioEngine.Editor
                     rename.StageAffectedScenario(entry);
                 }
                 if (!rename._affectedGuids.Contains(sourceGuid)) throw new InvalidOperationException("The selected scenario is absent from the current index.");
+                rename.BackUpDatabase();
                 rename.CheckSavedBaseline();
                 return rename;
             }
@@ -159,6 +159,14 @@ namespace ScenarioEngine.Editor
             _textChanges.Add(entry.AssetGuid, after);
         }
 
+        private void BackUpDatabase()
+        {
+            string path = ScenarioEngineSettings.instance.ScenarioDatabasePath;
+            if (!IsAssetPath(path) || AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(path) == null) return;
+            _databasePath = path;
+            BackUp(path);
+        }
+
         private void BackUp(string path)
         {
             _recovery.Files.Add(new Backup { Path = path, Base64Bytes = Convert.ToBase64String(File.ReadAllBytes(path)) });
@@ -179,6 +187,8 @@ namespace ScenarioEngine.Editor
                 UnityEngine.Object asset = AssetDatabase.LoadMainAssetAtPath(_store.ResolvePath(guid));
                 if (asset == null || EditorUtility.IsDirty(asset)) throw new InvalidOperationException("Save or discard affected asset edits before renaming: " + _store.ResolvePath(guid));
             }
+            if (_databasePath != null && EditorUtility.IsDirty(AssetDatabase.LoadMainAssetAtPath(_databasePath)))
+                throw new InvalidOperationException("Save the scenario database before renaming: " + _databasePath);
             foreach (Backup file in _recovery.Files)
                 if (!File.Exists(file.Path) || Convert.ToBase64String(File.ReadAllBytes(file.Path)) != file.Base64Bytes)
                     throw new IOException("A source or meta changed. Refresh before renaming: " + file.Path);
@@ -186,8 +196,6 @@ namespace ScenarioEngine.Editor
 
         internal static void RequireSavedScenarioEdits()
         {
-            // A dirty revision may have added or removed a reference, so the saved index
-            // cannot establish that an unsaved scenario is unrelated to this rename.
             foreach (ScenarioTextEditBuffer buffer in Resources.FindObjectsOfTypeAll<ScenarioTextEditBuffer>())
                 if (buffer.IsDirty || buffer.HasExternalConflict)
                     throw new InvalidOperationException("Save or discard scenario edits before renaming: " + buffer.AssetPath);
@@ -210,6 +218,7 @@ namespace ScenarioEngine.Editor
                 SaveStagedAssetScenarios();
                 MoveScenarioToRenamedPath();
                 ReimportAndVerifyAffectedScenarios();
+                RecordRenameInDatabase();
                 File.Delete(RecoveryPath);
                 ScenarioProjectIndex.Invalidate();
                 return true;
@@ -285,6 +294,17 @@ namespace ScenarioEngine.Editor
                 }
                 RecordStep("Verified " + path);
             }
+        }
+
+        private void RecordRenameInDatabase()
+        {
+            if (_databasePath == null) return;
+            ScenarioDatabase database = AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(_databasePath);
+            if (database == null) throw new IOException("The scenario database is missing: " + _databasePath);
+            database.RecordRename(_recovery.OldId, _recovery.NewId);
+            EditorUtility.SetDirty(database);
+            _store.SaveAsset(database);
+            RecordStep("Recorded the rename in " + _databasePath);
         }
 
         private void RecordStep(string step)
@@ -400,7 +420,6 @@ namespace ScenarioEngine.Editor
         {
             foreach (Backup file in recovery.Files)
             {
-                // Do not create a second owner of a GUID if restoring its path failed.
                 if (!originalPathRestored && (file.Path == recovery.OldPath || file.Path == recovery.OldPath + ".meta")) continue;
                 try { store.WriteBytesAtomic(file.Path, Convert.FromBase64String(file.Base64Bytes)); }
                 catch (Exception exception) { errors.Add(file.Path + ": " + exception.Message); }

@@ -108,10 +108,11 @@ namespace ScenarioEngine.Editor
                 return false;
             }
 
-            // Parsed text must be rebuilt after a text asset changes, even when the database references are unchanged.
             database.ClearParsedTextCache();
+            bool changed = database.AssignRandomIdentityIfMissing();
             if (!MatchesCatalog(database, result))
             {
+                changed = true;
                 database.SoScenarios.Clear();
                 database.TextScenarios.Clear();
                 foreach (KeyValuePair<string, SoScenario> entry in result.SoScenarios)
@@ -122,7 +123,16 @@ namespace ScenarioEngine.Editor
                 foreach (KeyValuePair<string, VariableType> entry in result.Inputs.InferredVariables)
                     database.InferredVariables.Add(new InferredVariable { Key = entry.Key, Type = entry.Value });
                 database.Characters = ScenarioCharacterCatalog.LoadCast();
+            }
 
+            foreach (RenamedScenario reused in database.RemoveRenamesOfReusedIds())
+            {
+                changed = true;
+                Debug.LogWarning($"[ScenarioDatabaseUpdater] Scenario ID '{reused.OldId}' is in use again after it was renamed to '{reused.NewId}'. Saves made inside the old '{reused.OldId}' now load the new '{reused.OldId}', not '{reused.NewId}'.", database);
+            }
+
+            if (changed)
+            {
                 EditorUtility.SetDirty(database);
                 AssetDatabase.SaveAssetIfDirty(database);
             }

@@ -26,7 +26,7 @@ namespace ScenarioEngine
             if (!TryValidateInvocationCounts(state, out error)) return false;
             if (!TryValidateSavedBlackboard(state, out error)) return false;
             if (!new ScenarioStage().TryLoadFromJson(state.StageJson)) return Fail(out error, "Save state stage data can't be read.");
-            if (!TryValidateSavedDecisions(state, out error)) return false;
+            if (state.DecisionHistory == null) return Fail(out error, "Save state decision history is missing.");
             return TryValidateSavedCheckpoint(state, out error);
         }
 
@@ -77,11 +77,6 @@ namespace ScenarioEngine
 
             IScenario scenario = Database.GetScenario(frame.ScenarioId);
             if (scenario == null) return Fail(out error, $"Save state references missing scenario '{frame.ScenarioId}'.");
-
-            string currentHash = Database.GetContentHash(frame.ScenarioId);
-            if (string.IsNullOrEmpty(frame.ScenarioContentHash) ||
-                !string.Equals(frame.ScenarioContentHash, currentHash, StringComparison.Ordinal))
-                return Fail(out error, $"Save state content hash does not match scenario '{frame.ScenarioId}'.");
             if (scenario.Commands == null) return Fail(out error, $"Scenario '{frame.ScenarioId}' has a null command list.");
             if (frame.InvocationOrdinal < 0) return Fail(out error, $"Save state frame {frameIndex} has an invalid invocation ordinal.");
 
@@ -102,57 +97,6 @@ namespace ScenarioEngine
 
             error = null;
             return true;
-        }
-
-        private bool TryValidateSavedDecisions(SequencerState state, out string error)
-        {
-            if (state.DecisionHistory == null) return Fail(out error, "Save state decision history is missing.");
-
-            for (int decisionIndex = 0; decisionIndex < state.DecisionHistory.Count; decisionIndex++)
-            {
-                if (!TryValidateSavedDecision(state.DecisionHistory[decisionIndex], decisionIndex, out error)) return false;
-            }
-
-            error = null;
-            return true;
-        }
-
-        private bool TryValidateSavedDecision(ScenarioDecision decision, int decisionIndex, out string error)
-        {
-            bool isComplete = decision != null && !string.IsNullOrWhiteSpace(decision.ScenarioId) &&
-                              !string.IsNullOrWhiteSpace(decision.TargetScenarioId) && HasNoNegativeIndexes(decision);
-            if (!isComplete) return Fail(out error, $"Save state decision {decisionIndex} is incomplete.");
-
-            if (!Database.SoScenarios.ContainsKey(decision.TargetScenarioId) &&
-                !Database.TextScenarios.ContainsKey(decision.TargetScenarioId))
-                return Fail(out error, $"Save state decision {decisionIndex} targets missing scenario '{decision.TargetScenarioId}'.");
-
-            if (string.IsNullOrEmpty(decision.ScenarioContentHash) ||
-                decision.ScenarioContentHash != Database.GetContentHash(decision.ScenarioId))
-                return Fail(out error, $"Save state decision {decisionIndex} belongs to changed scenario content.");
-            CommandChoice choice = ChoiceCommandAt(Database.GetScenario(decision.ScenarioId), decision.CommandIndex);
-            if (choice?.Choices == null || decision.SelectedIndex >= choice.Choices.Count)
-                return Fail(out error, $"Save state decision {decisionIndex} no longer matches a choice command.");
-
-            ChoiceEntry selected = choice.Choices[decision.SelectedIndex];
-            if (selected == null || !ScenarioRunner.IsSameChoiceId(selected.ChoiceId, decision.ChoiceId) ||
-                !string.Equals(selected.ResolvedTargetId, decision.TargetScenarioId, StringComparison.Ordinal))
-                return Fail(out error, $"Save state decision {decisionIndex} no longer matches choice {ScenarioRunner.DescribeChoice(decision.ChoiceId, decision.SelectedIndex)}.");
-
-            error = null;
-            return true;
-        }
-
-        private static CommandChoice ChoiceCommandAt(IScenario scenario, int commandIndex)
-        {
-            if (scenario == null || scenario.Commands == null || commandIndex >= scenario.Commands.Count) return null;
-            return scenario.Commands[commandIndex] as CommandChoice;
-        }
-
-        private static bool HasNoNegativeIndexes(ScenarioDecision decision)
-        {
-            return decision.InvocationOrdinal >= 0 && decision.CommandIndex >= 0 && decision.VisitOrdinal >= 0 &&
-                   decision.SelectedIndex >= 0;
         }
 
         private bool TryValidateSavedCheckpoint(SequencerState state, out string error)

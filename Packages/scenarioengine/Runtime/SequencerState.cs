@@ -37,7 +37,6 @@ namespace ScenarioEngine
     {
         public string ScenarioId;
         public int CommandIndex;
-        public string ScenarioContentHash;
         public int InvocationOrdinal;
 
         public ScenarioFrame Clone()
@@ -88,7 +87,7 @@ namespace ScenarioEngine
     [Serializable]
     public class SequencerState
     {
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
 
         public int Version = CurrentVersion;
         public string DatabaseIdentity;

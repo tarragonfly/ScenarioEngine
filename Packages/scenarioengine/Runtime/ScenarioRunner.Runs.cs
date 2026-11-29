@@ -113,6 +113,7 @@ namespace ScenarioEngine
         public UniTask<ScenarioRunResult> RestoreStateAsync(SequencerState savedState)
         {
             SequencerState state = savedState?.Clone();
+            if (state != null && Database != null) FollowScenarioRenames(state);
             ScenarioSaveStateValidator saveStateValidator =
                 new ScenarioSaveStateValidator(Database, _saveCompatibilityVersion, GetBlackboardSchemaHash());
             if (!saveStateValidator.TryValidate(state, out string validationError))
@@ -131,6 +132,22 @@ namespace ScenarioEngine
             if (stageProblem != null) return UniTask.FromResult(RejectOperation(rootScenarioId, -1, "restore", stageProblem));
 
             return RestoreRequestAsync(state, rootScenario, ++_runRequestCount);
+        }
+
+        private void FollowScenarioRenames(SequencerState state)
+        {
+            foreach (ScenarioFrame frame in state.CallStack ?? new List<ScenarioFrame>())
+                if (frame != null) frame.ScenarioId = Database.FindRenamedId(frame.ScenarioId);
+            foreach (ScenarioInvocationCount count in state.InvocationCounts ?? new List<ScenarioInvocationCount>())
+                if (count != null) count.ScenarioId = Database.FindRenamedId(count.ScenarioId);
+            foreach (ScenarioDecision decision in state.DecisionHistory ?? new List<ScenarioDecision>())
+            {
+                if (decision == null) continue;
+                decision.ScenarioId = Database.FindRenamedId(decision.ScenarioId);
+                decision.TargetScenarioId = Database.FindRenamedId(decision.TargetScenarioId);
+            }
+
+            state.PickedChoiceTargetId = Database.FindRenamedId(state.PickedChoiceTargetId);
         }
 
         private async UniTask<ScenarioRunResult> RestoreRequestAsync(SequencerState state, IScenario rootScenario, long runRequestNumber)
@@ -532,8 +549,7 @@ namespace ScenarioEngine
             {
                 ScenarioFrame frame = _currentStack[frameIndex];
                 IScenario catalogScenario = GetCatalogScenario(frame.ScenarioId);
-                if (catalogScenario == null || !ReferenceEquals(catalogScenario, _currentScenarioInstances[frameIndex]) ||
-                    string.IsNullOrEmpty(Database.GetContentHash(frame.ScenarioId)))
+                if (catalogScenario == null || !ReferenceEquals(catalogScenario, _currentScenarioInstances[frameIndex]))
                     return $"Scenario '{frame.ScenarioId}' is not the active catalog version and cannot be saved.";
 
                 bool isWaitingForChild = frameIndex < _currentStack.Count - 1;
@@ -714,17 +730,12 @@ namespace ScenarioEngine
             return true;
         }
 
-        private List<ScenarioFrame> CloneFrames(IReadOnlyList<ScenarioFrame> frames)
+        private static List<ScenarioFrame> CloneFrames(IReadOnlyList<ScenarioFrame> frames)
         {
             List<ScenarioFrame> result = new List<ScenarioFrame>(frames.Count);
             for (int i = 0; i < frames.Count; i++)
             {
-                ScenarioFrame frame = frames[i]?.Clone();
-                if (frame != null && Database != null)
-                {
-                    frame.ScenarioContentHash = Database.GetContentHash(frame.ScenarioId);
-                }
-                result.Add(frame);
+                result.Add(frames[i]?.Clone());
             }
 
             return result;

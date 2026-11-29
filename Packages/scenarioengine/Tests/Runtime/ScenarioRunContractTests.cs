@@ -144,7 +144,6 @@ namespace ScenarioEngine.Tests
         [TestCase("version1")]
         [TestCase("version4")]
         [TestCase("database")]
-        [TestCase("hash")]
         [TestCase("json")]
         public async Task MalformedRestore_LeavesHealthyRunAndBlackboardUntouched(string corruption)
         {
@@ -164,7 +163,6 @@ namespace ScenarioEngine.Tests
                 // Format 4 stored content-derived choice IDs; format 5 stores authored, optional ones.
                 case "version4": state.Version = 4; break;
                 case "database": state.DatabaseIdentity = "FixOther"; break;
-                case "hash": state.CallStack[0].ScenarioContentHash = "FixOther"; break;
                 case "json": state.BlackboardJson = "[{\"Key\":\"FixValue\",\"Type\":\"int\",\"Value\":99},null]"; break;
             }
             ScenarioRunResult rejected = await _runner.RestoreStateAsync(state);
@@ -220,9 +218,8 @@ namespace ScenarioEngine.Tests
             Assert.That(_runner.DecisionHistory, Has.Count.EqualTo(1));
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public async Task Restore_ChecksContentOfPreviouslyExitedChoiceScenario(bool rewriteChoice)
+        [Test]
+        public async Task Restore_LoadsAfterTheExitedChoiceScenarioChanged()
         {
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
@@ -235,32 +232,130 @@ namespace ScenarioEngine.Tests
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
             Assert.That(capture.State.CallStack.Any(frame => frame.ScenarioId == "DecisionStart"), Is.False);
-            Assert.That(capture.State.DecisionHistory[0].ScenarioContentHash, Is.EqualTo(_database.GetContentHash("DecisionStart")));
             await _runner.StopScenarioAsync();
             await active;
-            if (rewriteChoice)
-            {
-                choice.Choices[0].Label = "A different decision with the same permanent ID";
-                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("Save state decision 0 belongs to changed scenario content"));
-            }
+
+            choice.Choices[0].Label = "A different decision with the same permanent ID";
+            source.Commands.Insert(0, new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "A new opening line" });
             Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
-            if (rewriteChoice)
-            {
-                Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Failed));
-                Assert.That(_runner.IsRunning, Is.False);
-            }
-            else
-            {
-                Assert.That(restored.IsCompleted, Is.False);
-                advance.TrySetResult();
-                Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
-                Assert.That(_runner.DecisionHistory[0].ScenarioContentHash, Is.EqualTo(capture.State.DecisionHistory[0].ScenarioContentHash));
-            }
+
+            Assert.That(restored.IsCompleted, Is.False);
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.DecisionHistory[0].TargetScenarioId, Is.EqualTo("DecisionEnd"));
         }
 
         [TestCase(false)]
         [TestCase(true)]
-        public async Task Restore_UnnamedChoiceUsesOptionAndRejectsAChangedChoiceId(bool changeSavedChoiceId)
+        public async Task Restore_FollowsAScenarioRenamedByTheRenameTool(bool isTextScenario)
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            IScenario source = isTextScenario
+                ? NewTextScenarioInDatabase("OldName", "NAR: Checkpoint\n")
+                : NewScenarioInDatabase("OldName", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
+            await _runner.StopScenarioAsync();
+            await active;
+
+            RenameInDatabase("OldName", "NewName");
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+
+            Assert.That(restored.IsCompleted, Is.False);
+            ScenarioStateCaptureResult restoredCapture = await _runner.CaptureStateAsync();
+            Assert.That(restoredCapture.State.CallStack[0].ScenarioId, Is.EqualTo("NewName"));
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public void FindRenamedId_FollowsRenameChainsAndStopsAtAScenarioThatExists()
+        {
+            NewScenarioInDatabase("Third");
+            NewScenarioInDatabase("Back");
+            _database.RecordRename("First", "Second");
+            _database.RecordRename("Second", "Third");
+            _database.RecordRename("Back", "Away");
+            _database.RecordRename("Away", "Back");
+
+            Assert.That(_database.FindRenamedId("First"), Is.EqualTo("Third"));
+            Assert.That(_database.FindRenamedId("Back"), Is.EqualTo("Back"));
+            Assert.That(_database.FindRenamedId("Away"), Is.EqualTo("Back"));
+            Assert.That(_database.FindRenamedId("Unknown"), Is.EqualTo("Unknown"));
+            Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "First", "Second", "Away" }));
+        }
+
+        [Test]
+        public async Task Restore_LoadsAfterTheDatabaseAssetWasRenamed()
+        {
+            AddNarrator();
+            UniTaskCompletionSource advance = new UniTaskCompletionSource();
+            SoScenario source = NewScenarioInDatabase("FixSave", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
+            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _database.AssignRandomIdentityIfMissing();
+            _database.name = "Database";
+            Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
+            ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
+            await _runner.StopScenarioAsync();
+            await active;
+
+            _database.name = "Renamed Database";
+            Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
+
+            Assert.That(capture.State.DatabaseIdentity, Is.Not.Empty.And.Not.EqualTo("Database"));
+            Assert.That(restored.IsCompleted, Is.False);
+            advance.TrySetResult();
+            Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+        }
+
+        [Test]
+        public void DatabaseIdentity_IsRandomAndReplacesAMissingOrOldDefaultOnce()
+        {
+            ScenarioDatabase other = ScriptableObject.CreateInstance<ScenarioDatabase>();
+            _created.Add(other);
+            SetSerializedField(other, "_databaseIdentity", "ScenarioDatabase");
+            SetSerializedField(_database, "_databaseIdentity", string.Empty);
+
+            Assert.That(_database.AssignRandomIdentityIfMissing(), Is.True);
+            Assert.That(other.AssignRandomIdentityIfMissing(), Is.True);
+            string assigned = other.DatabaseIdentity;
+            Assert.That(assigned, Is.Not.EqualTo("ScenarioDatabase").And.Not.EqualTo(other.name));
+            Assert.That(assigned, Is.Not.EqualTo(_database.DatabaseIdentity));
+            Assert.That(other.AssignRandomIdentityIfMissing(), Is.False);
+            Assert.That(other.DatabaseIdentity, Is.EqualTo(assigned));
+        }
+
+        [Test]
+        public void InspectorReset_KeepsTheDatabaseIdentityAndRenames()
+        {
+            _database.AssignRandomIdentityIfMissing();
+            _database.RecordRename("OldName", "NewName");
+            string identity = _database.DatabaseIdentity;
+
+            Unsupported.SmartReset(_database);
+
+            Assert.That(_database.DatabaseIdentity, Is.EqualTo(identity));
+            Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "OldName" }));
+        }
+
+        [Test]
+        public void RemoveRenamesOfReusedIds_ReturnsRenamesWhoseOldIdIsAScenarioAgain()
+        {
+            _database.RecordRename("Intro", "Prologue");
+            _database.RecordRename("Gone", "Kept");
+            NewScenarioInDatabase("Intro");
+
+            List<RenamedScenario> reused = _database.RemoveRenamesOfReusedIds();
+
+            Assert.That(reused.Select(rename => rename.OldId), Is.EqualTo(new[] { "Intro" }));
+            Assert.That(_database.RenamedScenarios.Select(rename => rename.OldId), Is.EqualTo(new[] { "Gone" }));
+        }
+
+        [Test]
+        public async Task Restore_KeepsARecordedDecisionWhoseChoiceIdChanged()
         {
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
@@ -280,22 +375,14 @@ namespace ScenarioEngine.Tests
             Assert.That(capture.State.DecisionHistory[0].SelectedIndex, Is.Zero);
             await _runner.StopScenarioAsync();
             await active;
-            if (changeSavedChoiceId)
-            {
-                capture.State.DecisionHistory[0].ChoiceId = "BuyMap";
-                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("no longer matches choice 'BuyMap'"));
-            }
+            capture.State.DecisionHistory[0].ChoiceId = "BuyMap";
 
             Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(capture.State).AsTask();
-            if (changeSavedChoiceId)
-            {
-                Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Failed));
-                return;
-            }
 
             Assert.That(restored.IsCompleted, Is.False);
             advance.TrySetResult();
             Assert.That((await restored).Status, Is.EqualTo(ScenarioRunStatus.Completed));
+            Assert.That(_runner.DecisionHistory[0].ChoiceId, Is.EqualTo("BuyMap"));
         }
 
         [TestCase("missing", false)]
@@ -727,6 +814,30 @@ namespace ScenarioEngine.Tests
             return scenario;
         }
 
+        private TextScenario NewTextScenarioInDatabase(string id, string source)
+        {
+            TextAsset asset = new TextAsset(source) { name = id };
+            _created.Add(asset);
+            _database.TextScenarios.Add(id, asset);
+            return _database.GetTextScenario(id);
+        }
+
+        private void RenameInDatabase(string oldId, string newId)
+        {
+            if (_database.SoScenarios.Remove(oldId, out SoScenario asset))
+            {
+                asset.ScenarioId = newId;
+                _database.SoScenarios.Add(newId, asset);
+            }
+            else if (_database.TextScenarios.Remove(oldId, out TextAsset text))
+            {
+                _database.TextScenarios.Add(newId, text);
+            }
+
+            _database.ClearParsedTextCache();
+            _database.RecordRename(oldId, newId);
+        }
+
         private static void SetSerializedField(Object target, string field, object value)
         {
             using SerializedObject serialized = new SerializedObject(target);
@@ -744,7 +855,7 @@ namespace ScenarioEngine.Tests
             BlackboardJson = "[]",
             CallStack = new List<ScenarioFrame>
             {
-                new ScenarioFrame { ScenarioId = scenario.ScenarioId, ScenarioContentHash = _database.GetContentHash(scenario.ScenarioId) },
+                new ScenarioFrame { ScenarioId = scenario.ScenarioId },
             },
             InvocationCounts = new List<ScenarioInvocationCount>
             {
