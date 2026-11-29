@@ -115,6 +115,43 @@ Give the runner a preparer with `runner.SetCommandPreparer(preparer)`. Report a 
 
 Save restore starts each saved frame at its saved command and doesn't run the commands before it again. A command that changes the scene calls `runner.RecordSceneEffect` and overrides `ApplySavedSceneEffectAsync`, and restore applies the saved effect before it resumes. A command that nests a scenario overrides `ResumeSavedNestAsync`. `CaptureStateAsync` returns `NotSaveableNow` while a command without that override waits for a nested scenario.
 
+## Saves and migration steps
+
+`runner.CaptureStateAsync()` returns a `SequencerState` at a dialogue line or a choice. Store it with `state.ToJson()`, and read it back with `SequencerState.TryReadJson(json, out state, out error)` before you pass it to `runner.RestoreStateAsync(state)`. `TryReadJson` upgrades saves from earlier Scenario Engine releases. `RestoreStateAsync` rejects a `SequencerState` object from another release.
+
+Each save records two release versions:
+
+- `EngineVersion`: the Scenario Engine package version that wrote it, `ScenarioEngineRelease.Version`.
+- `GameVersion`: `runner.GameVersion`, which is `Application.version` unless game code sets it. It has to be numbers separated by dots, like `1.4.2`. Versions compare number by number: `1.10` comes after `1.9`, and `1.2` equals `1.2.0`. `CaptureStateAsync` returns `NotSaveableNow` for any other version.
+
+Register a migration step for each game release that changes what saves hold:
+
+```csharp
+runner.AddSaveMigration("1.3", isCompatible: true, save => save.RenameVariable("Gold", "Coins"));
+runner.AddSaveMigration("1.4", isCompatible: false, save =>
+{
+    save.MapScenarioId("SideQuest", "MainQuest");
+    save.Blackboard.SetInt("Coins", save.Blackboard.GetInt("Coins") * 10);
+});
+```
+
+Restore runs the steps after the save's game version, up to the current one, in version order. They run after the engine format upgrades and after the renames recorded by the rename tool are replayed. `MapScenarioId` takes scenario IDs as they are after those renames. A release that doesn't change what saves hold needs no step.
+
+- `save.Blackboard` holds the saved variables with their written flags. `save.SavedGameVersion` is the version the save was written with.
+- `RenameVariable` keeps the variable's written flag.
+- `MapScenarioId` moves saved positions, invocation counts, the choice history and a completed pick to the new scenario ID. A saved frame whose new ID already has a frame in the saved call stack counts as a removed scenario, and restore resumes its caller after the nest command.
+- A step that throws fails the restore. `AddSaveMigration` throws for a version that isn't a release version or already has a step.
+
+Mark a step compatible when the release before it can still load saves made after it, for example when the step only adds variables. Mark it breaking otherwise. A save records the newest breaking step up to its game version as `OldestGameVersionThatLoads`, and the newest breaking engine format change as `OldestEngineVersionThatLoads`. Both are empty when there's no breaking step.
+
+A save from a newer game version loads in an older game when the older game's version is at least the save's `OldestGameVersionThatLoads`. Otherwise the restore fails and the message names the version the save needs. When it loads:
+
+- written variables that the older game doesn't declare keep their saved values, and the next save writes them back;
+- scene effects of command types that the older game doesn't have stay in the next save;
+- the next save keeps the newer game version and its `OldestGameVersionThatLoads` until the runner's blackboard is cleared, for example with `ResetBlackboard` for a new game.
+
+A save from a newer Scenario Engine release loads the same way against `OldestEngineVersionThatLoads`, and `TryReadJson` ignores fields this release doesn't know. Saves from 0.2.0 and earlier have no `EngineVersion` and are rejected.
+
 ## Sample
 
 **Basic Dialogue** imports from the Package Manager window, under Samples. It has one scene with a UI Toolkit dialogue box, choices and a name field, a stage with one placeholder character, the text scenario `BasicDialogue.scn`, the asset scenarios `SampleStart` and `SampleEnding`, and `CommandTintBackground`, a command that reaches a scene service through `SampleCommandPreparer`.
@@ -137,6 +174,7 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
 - Restore finds a saved position after text edits and inserted, removed or reordered commands, and lists the frames it moved in `ScenarioRunResult.MovedFrames`. A scenario that repeats the same lines in the same order more than 3 commands apart can restore to the wrong repeat.
 - Saves follow scenarios renamed with the Scenario Editor's rename tool. A rename made outside it isn't followed.
 - No game has shipped with save and restore yet.
+- A save records the last released package version until `package.json` and `ScenarioEngineRelease.Version` are raised for a release. Save format changes made between releases have no upgrade step.
 - Unity doesn't read a `link.xml` from a package folder. IL2CPP builds with code stripping need the command types preserved from the game's own `link.xml`.
 - Logic Preview runs game commands only with a Runner Prefab that has a command preparer.
 

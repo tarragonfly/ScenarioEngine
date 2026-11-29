@@ -141,8 +141,9 @@ namespace ScenarioEngine.Tests
             Assert.That((await _runner.PlayScenarioAsync(target)).Status, Is.EqualTo(ScenarioRunStatus.Completed));
         }
 
-        [TestCase("version1")]
-        [TestCase("version4")]
+        [TestCase("older engine")]
+        [TestCase("no engine version")]
+        [TestCase("game version")]
         [TestCase("database")]
         [TestCase("counts")]
         [TestCase("renames")]
@@ -165,8 +166,9 @@ namespace ScenarioEngine.Tests
             SequencerState state = capture.State;
             switch (corruption)
             {
-                case "version1": state.Version = 1; break;
-                case "version4": state.Version = 4; break;
+                case "older engine": state.EngineVersion = "0.1.0"; break;
+                case "no engine version": state.EngineVersion = null; break;
+                case "game version": state.GameVersion = "1.x"; break;
                 case "database": state.DatabaseIdentity = "FixOther"; break;
                 case "counts": state.InvocationCounts.Add(new ScenarioInvocationCount { ScenarioId = "FixSave", Count = -1 }); break;
                 case "renames": state.RenamesSeenAtSave = 2; break;
@@ -192,18 +194,18 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
-        public async Task OlderSaveVersion_IsRejectedForItsVersionBeforeItsRenameHistory()
+        public async Task SaveObjectFromAnotherEngineRelease_IsRejectedForItsVersionBeforeItsRenameHistory()
         {
             SoScenario target = NewScenarioInDatabase("FixTarget", new CommandLog { Message = "Fix" });
             SequencerState state = State(target);
-            state.Version = 8;
+            state.EngineVersion = "0.1.0";
             state.RenameLogDigest = null;
-            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("version 8 is incompatible"));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("written by Scenario Engine 0.1.0"));
 
             ScenarioRunResult rejected = await _runner.RestoreStateAsync(state);
 
             Assert.That(rejected.Status, Is.EqualTo(ScenarioRunStatus.Failed));
-            Assert.That(rejected.Message, Does.Contain("version 8 is incompatible"));
+            Assert.That(rejected.Message, Does.Contain("TryReadJson"));
         }
 
         [Test]
@@ -985,7 +987,7 @@ namespace ScenarioEngine.Tests
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source, new ScenarioRunOptions { RandomSeed = 5u }).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
-            Assert.That(capture.State.Version, Is.EqualTo(SequencerState.CurrentVersion));
+            Assert.That(capture.State.EngineVersion, Is.EqualTo(ScenarioEngineRelease.Version));
             Assert.That(capture.State.RandomState, Is.EqualTo(_runner.RandomState));
             Assert.That(_runner.Blackboard.GetInt("FixFirst"), Is.EqualTo(firstRoll));
             await _runner.StopScenarioAsync();
@@ -1084,9 +1086,10 @@ namespace ScenarioEngine.Tests
 
         private SequencerState State(SoScenario scenario) => new SequencerState
         {
+            EngineVersion = ScenarioEngineRelease.Version,
             DatabaseIdentity = _database.DatabaseIdentity,
             RenameLogDigest = _database.DigestOfRenames(0),
-            SaveCompatibilityVersion = 1,
+            GameVersion = _runner.GameVersion,
             BlackboardJson = "[]",
             CallStack = new List<ScenarioFrame>
             {

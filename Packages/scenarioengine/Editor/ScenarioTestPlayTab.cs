@@ -120,7 +120,7 @@ namespace ScenarioEngine.Editor
                 return;
             }
 
-            SessionState.SetString(TestSaveSessionKey, JsonUtility.ToJson(capture.State));
+            SessionState.SetString(TestSaveSessionKey, capture.State.ToJson());
             ScenarioFrame top = capture.State.CallStack[capture.State.CallStack.Count - 1];
             _testSaveStatusLabel.text = $"Captured a save at '{top.ScenarioId}' step {top.CommandIndex + 1}.";
             UpdateTestSaveButtons();
@@ -131,9 +131,14 @@ namespace ScenarioEngine.Editor
             ScenarioRunner runner = ScenarioRuntimeTraceBridge.Runner;
             string json = SessionState.GetString(TestSaveSessionKey, null);
             if (runner == null || string.IsNullOrEmpty(json)) return;
+            if (!SequencerState.TryReadJson(json, out SequencerState savedState, out string readError))
+            {
+                _testSaveStatusLabel.text = readError;
+                return;
+            }
 
             _testSaveStatusLabel.text = "Restored the captured save. Moved steps are in the Console and are listed here when the restored test ends.";
-            ScenarioRunResult result = await runner.RestoreStateAsync(JsonUtility.FromJson<SequencerState>(json),
+            ScenarioRunResult result = await runner.RestoreStateAsync(savedState,
                 new ScenarioRunOptions { AllowMissingCharacterStage = true });
             if (_testSaveStatusLabel == null) return;
             List<string> lines = new List<string> { $"Restore ended: {result.Status}. {result.Message}" };

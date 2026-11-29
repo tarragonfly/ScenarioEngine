@@ -96,11 +96,11 @@ namespace ScenarioEngine
     [Serializable]
     public class SequencerState
     {
-        public const int CurrentVersion = 9;
-
-        public int Version = CurrentVersion;
+        public string EngineVersion;
+        public string OldestEngineVersionThatLoads;
+        public string GameVersion;
+        public string OldestGameVersionThatLoads;
         public string DatabaseIdentity;
-        public int SaveCompatibilityVersion;
         public List<ScenarioFrame> CallStack = new List<ScenarioFrame>();
         public List<ScenarioInvocationCount> InvocationCounts = new List<ScenarioInvocationCount>();
 
@@ -118,11 +118,17 @@ namespace ScenarioEngine
 
         [NonSerialized] internal bool PickedTargetReplaced;
 
+        public string ToJson() => SaveFormatUpgrades.Write(this);
+
+        public static bool TryReadJson(string json, out SequencerState state, out string error) =>
+            SaveFormatUpgrades.TryRead(json, ScenarioEngineRelease.Version, SaveFormatUpgrades.All, out state, out error);
+
         public SequencerState Clone()
         {
             SequencerState copy = (SequencerState)MemberwiseClone();
             copy.CallStack = CallStack?.ConvertAll(frame => frame?.Clone());
-            copy.InvocationCounts = InvocationCounts?.ConvertAll(count => count?.Clone());            copy.DecisionHistory = DecisionHistory?.ConvertAll(decision => decision?.Clone());
+            copy.InvocationCounts = InvocationCounts?.ConvertAll(count => count?.Clone());
+            copy.DecisionHistory = DecisionHistory?.ConvertAll(decision => decision?.Clone());
             copy.SceneEffects = SceneEffects?.ConvertAll(effect => effect?.Clone());
             return copy;
         }

@@ -123,10 +123,12 @@ namespace ScenarioEngine
                 AllowHeadlessFallback = options != null && options.AllowHeadlessFallback,
             };
             SequencerState state = savedState?.Clone();
-            ScenarioSaveStateValidator saveStateValidator = new ScenarioSaveStateValidator(Database, _saveCompatibilityVersion);
+            ScenarioSaveStateValidator saveStateValidator = new ScenarioSaveStateValidator(Database);
             if (!saveStateValidator.TryValidateRenameLog(state, out string renameLogError))
                 return UniTask.FromResult(RejectOperation(null, -1, "restore", renameLogError));
             FollowScenarioRenames(state);
+            if (!_gameSaveMigrations.TryMigrate(state, GameVersion, Database, out string migrationError))
+                return UniTask.FromResult(RejectOperation(null, -1, "restore", migrationError));
             if (!saveStateValidator.TryValidate(state, out string validationError))
             {
                 return UniTask.FromResult(RejectOperation(null, -1, "restore", validationError));
@@ -632,6 +634,8 @@ namespace ScenarioEngine
         {
             Blackboard.Clear();
             ApplyPreset(_defaultPreset);
+            RememberNewerGameVersion(state);
+            bool keepsUndefinedVariables = _newerGameVersionLoaded != null;
             if (!ScenarioBlackboard.TryReadValues(state.BlackboardJson, out Dictionary<string, object> savedValues,
                     out HashSet<string> writtenKeys, out _)) return;
 
@@ -641,7 +645,8 @@ namespace ScenarioEngine
                 VariableType? currentType = GetVariableType(saved.Key);
                 if (currentType == null)
                 {
-                    ReportDiscardedVariable(saved.Key);
+                    if (keepsUndefinedVariables) Blackboard.Set(saved.Key, saved.Value);
+                    else ReportDiscardedVariable(saved.Key);
                     continue;
                 }
 
@@ -650,6 +655,41 @@ namespace ScenarioEngine
                 else if (savedType == VariableType.Int && currentType.Value == VariableType.Float) Blackboard.Set(saved.Key, (float)(int)saved.Value);
                 else ReportResetVariable(new ScenarioResetVariable { Key = saved.Key, SavedType = savedType, CurrentType = currentType.Value });
             }
+        }
+
+        private void RememberNewerGameVersion(SequencerState state)
+        {
+            ForgetNewerGameVersionLoaded();
+            bool isNewer = ReleaseVersion.TryParse(state.GameVersion, out ReleaseVersion saved) &&
+                           ReleaseVersion.TryParse(GameVersion, out ReleaseVersion current) && saved > current;
+            if (!isNewer) return;
+
+            _newerGameVersionLoaded = state.GameVersion;
+            _oldestGameVersionOfNewerSaveLoaded = state.OldestGameVersionThatLoads;
+        }
+
+        private void ForgetNewerGameVersionLoaded()
+        {
+            _newerGameVersionLoaded = null;
+            _oldestGameVersionOfNewerSaveLoaded = null;
+        }
+
+        private bool TryFindGameVersionsForSave(out string gameVersion, out string oldestGameVersionThatLoads, out string error)
+        {
+            gameVersion = GameVersion;
+            oldestGameVersionThatLoads = null;
+            if (!ReleaseVersion.TryParse(gameVersion, out ReleaseVersion current))
+                return ScenarioCheck.Fail(out error, ReleaseVersion.NotAReleaseVersionMessage("Game version", gameVersion) + " Set ScenarioRunner.GameVersion or the version in Player Settings.");
+
+            oldestGameVersionThatLoads = _gameSaveMigrations.FindOldestGameVersionThatLoads(current);
+            error = null;
+            if (!ReleaseVersion.TryParse(_newerGameVersionLoaded, out ReleaseVersion newer) || newer <= current) return true;
+
+            gameVersion = _newerGameVersionLoaded;
+            bool newerSaveHasLaterOldest = ReleaseVersion.TryParse(_oldestGameVersionOfNewerSaveLoaded, out ReleaseVersion newerOldest) &&
+                                           (!ReleaseVersion.TryParse(oldestGameVersionThatLoads, out ReleaseVersion ownOldest) || newerOldest > ownOldest);
+            if (newerSaveHasLaterOldest) oldestGameVersionThatLoads = _oldestGameVersionOfNewerSaveLoaded;
+            return true;
         }
 
         private void ReportResetVariable(ScenarioResetVariable reset)
@@ -709,8 +749,18 @@ namespace ScenarioEngine
                     frameProblem));
             }
 
+            if (!TryFindGameVersionsForSave(out string gameVersion, out string oldestGameVersionThatLoads, out string versionProblem))
+            {
+                return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.NotSaveableNow, null,
+                    versionProblem));
+            }
+
             SequencerState state = new SequencerState
             {
+                EngineVersion = ScenarioEngineRelease.Version,
+                OldestEngineVersionThatLoads = SaveFormatUpgrades.FindOldestEngineVersionThatLoads(ScenarioEngineRelease.Version, SaveFormatUpgrades.All),
+                GameVersion = gameVersion,
+                OldestGameVersionThatLoads = oldestGameVersionThatLoads,
                 CallStack = CaptureFrames(),
                 InvocationCounts = CloneInvocationCounts(),
                 BlackboardJson = Blackboard.ToJson(),
@@ -726,7 +776,6 @@ namespace ScenarioEngine
                 RenamesSeenAtSave = Database.RenamedScenarios.Count,
                 RenameLogDigest = Database.DigestOfRenames(Database.RenamedScenarios.Count),
                 DatabaseIdentity = Database == null ? null : Database.DatabaseIdentity,
-                SaveCompatibilityVersion = _saveCompatibilityVersion,
             };
             return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.Captured, state, null));
         }

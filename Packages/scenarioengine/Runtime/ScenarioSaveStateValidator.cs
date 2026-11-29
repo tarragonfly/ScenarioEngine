@@ -7,12 +7,9 @@ namespace ScenarioEngine
 {
     internal sealed class ScenarioSaveStateValidator
     {
-        private readonly int _saveCompatibilityVersion;
-
-        public ScenarioSaveStateValidator(ScenarioDatabase database, int saveCompatibilityVersion)
+        public ScenarioSaveStateValidator(ScenarioDatabase database)
         {
             Database = database;
-            _saveCompatibilityVersion = saveCompatibilityVersion;
         }
 
         private ScenarioDatabase Database { get; }
@@ -45,8 +42,9 @@ namespace ScenarioEngine
         {
             if (state == null) return Fail(out error, "Save state is null.");
 
-            if (state.Version != SequencerState.CurrentVersion)
-                return Fail(out error, $"Save state version {state.Version} is incompatible with version {SequencerState.CurrentVersion}. Older engineering saves are not migrated.");
+            if (string.IsNullOrEmpty(state.EngineVersion)) return Fail(out error, "Save state has no engine version. It was made before Scenario Engine wrote its release version into saves.");
+            if (!string.Equals(state.EngineVersion, ScenarioEngineRelease.Version, StringComparison.Ordinal))
+                return Fail(out error, $"Save state was written by Scenario Engine {state.EngineVersion}, and this is {ScenarioEngineRelease.Version}. Read saves with SequencerState.TryReadJson, which upgrades them.");
             if (Database == null) return Fail(out error, "Scenario database is not assigned.");
             if (state.CallStack == null || state.CallStack.Count == 0) return Fail(out error, "Save state has no call stack.");
 
@@ -57,9 +55,6 @@ namespace ScenarioEngine
                 return Fail(out error, "The scenario database has no identity yet. Run Validate All Scenarios to give it one.");
             if (!string.Equals(state.DatabaseIdentity, Database.DatabaseIdentity, StringComparison.Ordinal))
                 return Fail(out error, "Save state belongs to a different scenario database.");
-
-            if (state.SaveCompatibilityVersion != _saveCompatibilityVersion)
-                return Fail(out error, $"Save compatibility version {state.SaveCompatibilityVersion} does not match the active version {_saveCompatibilityVersion}.");
 
             if (!Enum.IsDefined(typeof(ScenarioCommandPhase), state.CommandPhase))
                 return Fail(out error, "Save state command phase is invalid.");

@@ -1,0 +1,39 @@
+{
+  "EngineVersion": "0.2.0",
+  "OldestEngineVersionThatLoads": null,
+  "GameVersion": "1.0",
+  "OldestGameVersionThatLoads": null,
+  "DatabaseIdentity": "save-sample-database",
+  "CallStack": [
+    {
+      "ScenarioId": "Ferry",
+      "CommandIndex": 2,
+      "InvocationOrdinal": 0,
+      "ScenarioAssetGuid": null,
+      "CommandFingerprint": "CommandTextDialogue:text|~l.eb54a2ba75aa9e03",
+      "FingerprintsBefore": [
+        "CommandTextDialogue:text|~l.ca0ed7314112ddf3",
+        "CommandSetVariable"
+      ],
+      "FingerprintsAfter": [
+        "CommandTextDialogue:text|~l.b7f3b7d0b15ba03b"
+      ]
+    }
+  ],
+  "InvocationCounts": [
+    {
+      "ScenarioId": "Ferry",
+      "Count": 1
+    }
+  ],
+  "BlackboardJson": "[\r\n  {\r\n    \"Key\": \"Gold\",\r\n    \"Type\": \"int\",\r\n    \"Value\": 12,\r\n    \"Written\": true\r\n  }\r\n]",
+  "DecisionHistory": [],
+  "RandomState": 1439916317,
+  "StageJson": null,
+  "SceneEffects": [],
+  "CommandPhase": 0,
+  "PickedChoiceTargetId": null,
+  "PickedChoiceTargetAssetGuid": null,
+  "RenamesSeenAtSave": 0,
+  "RenameLogDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

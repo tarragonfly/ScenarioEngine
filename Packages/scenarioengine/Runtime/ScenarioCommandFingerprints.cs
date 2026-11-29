@@ -71,6 +71,21 @@ namespace ScenarioEngine
 
         internal static string MapScenarioIds(string fingerprint, Func<string, string> mapScenarioId)
         {
+            return ReplaceTargetParts(fingerprint, (savedId, assetSuffix) =>
+            {
+                string mappedId = mapScenarioId(savedId);
+                return mappedId == RemovedScenarioPart ? EncodePart(mappedId) : EncodePart(mappedId) + assetSuffix;
+            });
+        }
+
+        internal static string MapScenarioIdToCatalog(string fingerprint, string oldId, string newId, ScenarioDatabase database)
+        {
+            return ReplaceTargetParts(fingerprint, (savedId, assetSuffix) =>
+                savedId == oldId ? TargetPart(newId, database) : EncodePart(savedId) + assetSuffix);
+        }
+
+        private static string ReplaceTargetParts(string fingerprint, Func<string, string, string> replacePart)
+        {
             if (string.IsNullOrEmpty(fingerprint)) return fingerprint;
             if (CommandTypeOf(fingerprint).EndsWith(ContentIdsSuffix, StringComparison.Ordinal)) return fingerprint;
             string[] parts = fingerprint.Split(Separator);
@@ -80,8 +95,7 @@ namespace ScenarioEngine
                 int assetSeparator = parts[index].IndexOf(AssetSeparator);
                 string savedId = DecodePart(assetSeparator < 0 ? parts[index] : parts[index].Substring(0, assetSeparator));
                 string assetSuffix = assetSeparator < 0 ? string.Empty : parts[index].Substring(assetSeparator);
-                string mappedId = mapScenarioId(savedId);
-                parts[index] = mappedId == RemovedScenarioPart ? EncodePart(mappedId) : EncodePart(mappedId) + assetSuffix;
+                parts[index] = replacePart(savedId, assetSuffix);
             }
 
             return string.Join(Separator, parts);

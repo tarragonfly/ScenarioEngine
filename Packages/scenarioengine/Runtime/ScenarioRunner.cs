@@ -59,7 +59,19 @@ namespace ScenarioEngine
         }
 
         public ScenarioDatabase Database;
-        [SerializeField, Min(1)] private int _saveCompatibilityVersion = 1;
+        private readonly GameSaveMigrations _gameSaveMigrations = new GameSaveMigrations();
+        private string _gameVersion;
+        private string _newerGameVersionLoaded;
+        private string _oldestGameVersionOfNewerSaveLoaded;
+
+        public string GameVersion
+        {
+            get => string.IsNullOrEmpty(_gameVersion) ? Application.version : _gameVersion;
+            set => _gameVersion = value;
+        }
+
+        public void AddSaveMigration(string gameVersion, bool isCompatible, Action<ScenarioMigratingSave> migrate) =>
+            _gameSaveMigrations.Add(gameVersion, isCompatible, migrate);
 
         [SerializeField,
          Tooltip(
@@ -118,12 +130,16 @@ namespace ScenarioEngine
 
         // Blackboard.
 
-        /// <summary>
-        /// Persistent variable store for this session. Always starts empty.
-        /// Call <see cref="ScenarioBlackboard.LoadFromJson"/> to restore saved state.
-        /// Variables survive across scenario chains; call <see cref="ResetBlackboard"/> to clear explicitly.
-        /// </summary>
-        public ScenarioBlackboard Blackboard { get; } = new ScenarioBlackboard();
+        private ScenarioBlackboard _blackboard;
+
+        public ScenarioBlackboard Blackboard => _blackboard ??= CreateBlackboard();
+
+        private ScenarioBlackboard CreateBlackboard()
+        {
+            ScenarioBlackboard blackboard = new ScenarioBlackboard();
+            blackboard.OnCleared += ForgetNewerGameVersionLoaded;
+            return blackboard;
+        }
 
         public bool IsRunning => _isRunning;
         public int MaxFlowTransitionsPerRun => Mathf.Max(1, _maxFlowTransitionsPerRun);
@@ -133,7 +149,6 @@ namespace ScenarioEngine
         public string RunId => _runId;
         public bool WasCancelled { get; private set; }
 
-        /// <summary>Clears all blackboard variables. Does not affect in-progress scenario execution.</summary>
         public void ResetBlackboard() => Blackboard.Clear();
 
         /// <summary>Lets the active command's UI report an expected failure without throwing.</summary>
@@ -496,10 +511,7 @@ namespace ScenarioEngine
             _isDestroyed = true;
             StopScenario();
             Blackboard.OnVariableChanged -= HandleBlackboardVariableChanged;
-            // Signal completion so anything awaiting the run (e.g. StopScenarioAsync
-            // callers) is unblocked immediately. The async cascade's finalizer
-            // handles CTS disposal -- doing it here would double-dispose while the
-            // cascade still references the CancellationToken.
+            Blackboard.OnCleared -= ForgetNewerGameVersionLoaded;
             if (_runCompletionSource != null)
             {
                 ScenarioRunResult destroyedResult = _activeResult ?? CreateResult(ScenarioRunStatus.Cancelled, null, -1, "destroy", "Runner destroyed.");
