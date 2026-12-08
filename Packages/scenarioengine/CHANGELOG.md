@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Pose IDs. `CharacterRecord.PoseIds` lists the poses scripts can name in `@char ID pose:`, such as `sit` and `wave`, and `CharacterProfile.PoseIds` carries them. The Configuration window edits them under Pose IDs. `AnimatorCharacterLook` maps an ID to an Animator state, layer and blend time, and the sample's `SpriteCharacterLook` to a sprite and tint. A record with no pose IDs takes its poses from the look prefab's entries, as in 0.3.0.
+  - `@char` fails for a pose that isn't one of the character's pose IDs, and for an ID the look prefab has no entry for.
+  - Validation reports `SCN-CHARACTER-POSE-ID` for a pose ID that isn't a letter followed by letters, digits or `_`, or that is listed twice, and `SCN-CHARACTER-POSE-UNMAPPED` for an ID the look prefab has no entry for. `SCN-STAGE-POSE` compares a script's `pose:` with the pose IDs when the record has any.
+  - The Name field of a pose entry in `AnimatorCharacterLook` and in the sample's `SpriteCharacterLook` has a dropdown with the pose IDs of the records that use the look prefab, on the prefab asset, in Prefab Mode and on a prefab instance. Typed names still work. `CharacterLook.RegisterPoseIdChoices` sets the editor's choices, and a look reads them through the protected `PoseIdChoices()`. `ScenarioCharacterCatalog.BuildPoseIdChoices(look)` builds them, and `ScenarioCharacterCatalog.FindRecord(id)` finds a record.
+  - `[Dropdown]` finds its choices member on an enclosing object of the field when the field's own class doesn't declare it.
+  - The Scenario Editor's text completion lists the character's poses after `pose:` on an `@char` line. `ScenarioCastFacts.ScriptPoseNames(record)` returns them.
+  - The Basic Dialogue sample's `GUIDE` has the pose IDs `Idle` and `Happy`.
+- `CharacterLook.IsSpeaking` holds whether the character's line voice plays, and `CharacterLook.VoiceLoudness` holds its loudness from 0 to 1, which is 0 while the character isn't speaking.
+  - Every frame, `CharacterStage` sets `VoiceLoudness` on the shown character whose line voice plays, through `CharacterLook.SetVoiceLoudness`.
+  - `ScenarioVoicePlayer.MeasureLineVoiceLoudness()` returns the RMS of the line `AudioSource`'s output divided by the source's volume, clamped to 0 to 1. It is 0 while no line voice plays or the voice is paused. `ScenarioVoicePlayer.CurrentLineSpeakerId` names the speaker of the line voice.
+  - Breaking: `CharacterLook.SetSpeaking` is no longer virtual. Override `OnSpeakingChanged(bool speaking)` instead. It runs only when the speaking state changes. `RecordingCharacterLook.SpeakingCalls` is renamed to `SpeakingChanges`.
+- `BlendShapeFace` (Scenario Engine/Blend Shape Face) goes on a look prefab next to its `CharacterLook` and writes blend shape weights on a `SkinnedMeshRenderer` in `LateUpdate`, after the Animator.
+  - Mouth Open Shape follows `VoiceLoudness` while the character speaks: weight 0 at Closed Mouth Loudness, Open Mouth Weight at Open Mouth Loudness, smoothed over Mouth Smoothing Seconds. An empty Mouth Open Shape turns lip sync off.
+  - With Blinks on, the Blink Shapes close and open over Blink Seconds every Shortest to Longest Seconds Between Blinks, with Double Blink Chance of a second blink 0.1 seconds later. With Blinks off, the face doesn't write the Blink Shapes.
+  - The look's problems, in the Configuration window and in validation as `SCN-CHARACTER-LOOK`, include a missing Face Renderer, blend shapes the mesh doesn't have, an Open Mouth Loudness not above Closed Mouth Loudness, and Shortest Seconds Between Blinks above Longest.
+
 ## 0.3.0 - 2026-11-29
 
 - Every assembly of the package and the Basic Dialogue sample references `TarragonFly.Analyzers.Scope`. In a project with Tarragon.Fly() Unity Analyzers installed, the analyzer runs on these assemblies. It reports findings in the package code when `analyze_paths` includes the package's folder, and in an imported sample with the default `analyze_paths`. A project without the analyzer compiles them with no warning about the reference.

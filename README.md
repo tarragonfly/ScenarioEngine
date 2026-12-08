@@ -61,6 +61,20 @@ Each callback finishes when the player has read the line, picked a choice or con
 
 Character looks are prefabs with a `CharacterLook` component, set as Look Prefab on a character record. `AnimatorCharacterLook` is included for Animator-based models. Derive from `CharacterLook` for anything else.
 
+### Poses
+
+A character record's Pose IDs list the poses scripts can name in `@char ID pose:`, such as `sit` and `wave`. Each look maps an ID its own way: `AnimatorCharacterLook` to an Animator state, layer and blend time, and the sample's `SpriteCharacterLook` to a sprite and tint. The Name field of a look's pose entry has a dropdown with the IDs of the records that use the look prefab, and still takes typed text. The Scenario Editor's text completion lists the character's poses after `pose:`.
+
+A record with no Pose IDs takes its poses from the names of the look prefab's entries, as in 0.3.0.
+
+| Code | Reported for |
+|---|---|
+| `SCN-CHARACTER-POSE-ID` | A pose ID that isn't a letter followed by letters, digits or `_`, or that is listed twice |
+| `SCN-CHARACTER-POSE-UNMAPPED` | A pose ID the look prefab has no entry for |
+| `SCN-STAGE-POSE` | A script's `pose:` that isn't one of the character's poses |
+
+`@char` fails at runtime for a pose that isn't one of the character's Pose IDs or that the look prefab has no entry for.
+
 ## Writing .scn files
 
 A `.scn` file imports as a `TextAsset`. Its file name without the extension is the scenario ID. IDs are unique across text and asset scenarios, case-insensitively.
@@ -146,7 +160,16 @@ Line numbers move when lines are added above. Each library entry stores the spea
 
 ### Lip sync
 
-`SpeakingChanged(speakerId, speaking)` reports `true` when a line's voice starts and `false` when it ends or is stopped, once for every `true`. The player also calls `CharacterStage.SetSpeaking`, which calls `CharacterLook.SetSpeaking` on the shown character. `AnimatorCharacterLook` sets the Animator bool named in its Speaking Parameter field. Unvoiced lines and the kept channel raise nothing; call `CharacterStage.SetSpeaking` from game code for mouth movement on unvoiced lines.
+`SpeakingChanged(speakerId, speaking)` reports `true` when a line's voice starts and `false` when it ends or is stopped, once for every `true`. The player also calls `CharacterStage.SetSpeaking`, which calls `CharacterLook.SetSpeaking` on the shown character. `CharacterLook.IsSpeaking` holds that state, and a subclass reacts to a change in `OnSpeakingChanged`. `AnimatorCharacterLook` sets the Animator bool named in its Speaking Parameter field. Unvoiced lines and the kept channel raise nothing; call `CharacterStage.SetSpeaking` from game code for mouth movement on unvoiced lines.
+
+Every frame, the stage sets `CharacterLook.VoiceLoudness` on the shown character whose line voice plays. The value is the RMS of the line `AudioSource`'s output divided by the source's volume, from 0 to 1, and it is 0 while the character isn't speaking. `ScenarioVoicePlayer.MeasureLineVoiceLoudness()` returns the same measurement, and `CurrentLineSpeakerId` names the speaker.
+
+`BlendShapeFace` goes on the look prefab next to its `CharacterLook`. It writes blend shape weights on its Face Renderer in `LateUpdate`, after the Animator:
+
+- Mouth Open Shape follows the loudness, from weight 0 at Closed Mouth Loudness to Open Mouth Weight at Open Mouth Loudness, smoothed over Mouth Smoothing Seconds. Leave it empty for a character without a mouth.
+- With Blinks on, the Blink Shapes close and open over Blink Seconds, every Shortest to Longest Seconds Between Blinks. Double Blink Chance is the chance of a second blink right after. Leave Blinks off when the pose animations blink.
+
+The Configuration window and validation list a missing Face Renderer and blend shapes the mesh doesn't have as problems of the character's look.
 
 ### Clips from Addressables
 
@@ -247,7 +270,7 @@ A save from a newer Scenario Engine release loads the same way against `OldestEn
 
 ## Sample
 
-**Basic Dialogue** imports from the Package Manager window, under Samples. It has one scene with a UI Toolkit dialogue box, choices and a name field, a stage with one placeholder character, the text scenario `BasicDialogue.scn`, the asset scenarios `SampleStart` and `SampleEnding`, and `CommandTintBackground`, a command that reaches a scene service through `SampleCommandPreparer`.
+**Basic Dialogue** imports from the Package Manager window, under Samples. It has one scene with a UI Toolkit dialogue box, choices and a name field, a stage with one placeholder character whose Pose IDs `Idle` and `Happy` map to sprite tints, the text scenario `BasicDialogue.scn`, the asset scenarios `SampleStart` and `SampleEnding`, and `CommandTintBackground`, a command that reaches a scene service through `SampleCommandPreparer`.
 
 The sample's voice library has autovoicing on and three short tone clips under `Voice`. Two lines play their clip through `@voice`, one through autovoicing as `BasicDialogue.5`, one is `@voice none`, and `NAR` is a never-voiced speaker. The runner object has a `ScenarioVoicePlayer`, and the Main Camera has an `AudioListener`. To use the Voice Over window on the imported sample, set the library's Voice Folder to the imported sample's `Voice` folder.
 
