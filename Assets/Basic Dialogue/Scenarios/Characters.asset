@@ -30,6 +30,7 @@ MonoBehaviour:
     _speakerColor: {r: 0, g: 0, b: 0, a: 0}
     _avatar: {fileID: 0}
     _lookPrefab: {fileID: 0}
+    _poseIds: []
   - _id: GUIDE
     _displayName: Guide
     _overridesSpeakerStyle: 1
@@ -38,3 +39,6 @@ MonoBehaviour:
     _speakerColor: {r: 1, g: 0.75, b: 0.3, a: 1}
     _avatar: {fileID: 0}
     _lookPrefab: {fileID: 254679599253274873, guid: b6d29d530fe8cae45954de764aaf36d8, type: 3}
+    _poseIds:
+    - Idle
+    - Happy

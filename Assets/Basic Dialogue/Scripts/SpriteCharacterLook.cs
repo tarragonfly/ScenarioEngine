@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using ScenarioEngine.Inspector;
+
 using UnityEngine;
 
 namespace ScenarioEngine.Samples.BasicDialogue
@@ -10,6 +12,10 @@ namespace ScenarioEngine.Samples.BasicDialogue
         [Serializable]
         public sealed class Pose
         {
+#if UNITY_EDITOR
+            [Dropdown(nameof(SpriteCharacterLook.PoseIdChoices), AllowTyping = true)]
+#endif
+            [Tooltip("One of the character's Pose IDs, such as Happy in '@char GUIDE pose:Happy'.")]
             public string Name;
             public Sprite Sprite;
             public Color Tint = Color.white;
