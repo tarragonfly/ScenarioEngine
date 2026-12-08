@@ -24,7 +24,7 @@ namespace ScenarioEngine.Editor
             SerializedObject serializedObject = property.serializedObject;
             string ownerPath = FieldOwner.PathOf(property);
             Func<IEnumerable<DropdownChoice>> readChoices = () =>
-                FieldOwner.TryReadMember(serializedObject, ownerPath, dropdown.ChoicesMember, out object choices, out _)
+                FieldOwner.TryReadMemberOfNearestOwner(serializedObject, ownerPath, dropdown.ChoicesMember, out object choices)
                     ? choices as IEnumerable<DropdownChoice>
                     : null;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using UnityEditor;
 
@@ -14,7 +15,6 @@ namespace ScenarioEngine.Editor
         public int ReplacementLength;
     }
 
-    /// <summary>Context-sensitive completions shared by the text source editor and future command drawers.</summary>
     public static class ScenarioCompletionService
     {
         public static List<ScenarioCompletionItem> GetCompletions(string source, int cursorIndex)
@@ -35,7 +35,6 @@ namespace ScenarioEngine.Editor
             return new List<ScenarioCompletionItem>();
         }
 
-        /// <summary>Completions for the @command line under the cursor: its keyword, argument names, or the active argument's values.</summary>
         private static List<ScenarioCompletionItem> CommandLineCompletions(string source, int cursor, int lineStart,
             ScenarioProjectIndex index, CompletionContext completion)
         {
@@ -46,6 +45,9 @@ namespace ScenarioEngine.Editor
             if (TryGetArgument(completion.Keyword, completion.ArgumentName, out ScenarioTextArgumentDescriptor argument) &&
                 argument.EnumValues.Length > 0)
                 return EnumCompletions(completion, argument.EnumValues);
+            if (TryGetShowCharacterDescriptor(completion.Keyword, out ScenarioCommandDescriptor showCharacter) &&
+                IsArgumentOfField(showCharacter, nameof(CommandShowCharacter.Pose), completion.ArgumentName))
+                return PoseCompletions(source, lineStart, showCharacter, completion);
             if (string.Equals(completion.ArgumentName, "key", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(completion.ArgumentName, "condition", StringComparison.OrdinalIgnoreCase))
                 return VariableCompletions(index, completion);
@@ -167,7 +169,6 @@ namespace ScenarioEngine.Editor
             return result;
         }
 
-        /// <summary>Adds the argument's name and matching aliases as "name:" completions.</summary>
         private static void AddArgumentNameItems(List<ScenarioCompletionItem> result, CompletionContext context,
             ScenarioTextArgumentDescriptor argument)
         {
@@ -210,6 +211,56 @@ namespace ScenarioEngine.Editor
             return result;
         }
 
+        private static bool TryGetShowCharacterDescriptor(string keyword, out ScenarioCommandDescriptor showCharacter)
+        {
+            IReadOnlyList<ScenarioCommandDescriptor> descriptors = ScenarioCommandCatalog.Descriptors;
+            for (int descriptorIndex = 0; descriptorIndex < descriptors.Count; descriptorIndex++)
+            {
+                showCharacter = descriptors[descriptorIndex];
+                if (showCharacter.Type == typeof(CommandShowCharacter) && MatchesKeyword(showCharacter, keyword)) return true;
+            }
+
+            showCharacter = null;
+            return false;
+        }
+
+        private static bool IsArgumentOfField(ScenarioCommandDescriptor descriptor, string fieldName, string argumentName) =>
+            descriptor.TextArguments.Exists(argument => argument.Field?.Name == fieldName && MatchesArgumentName(argument, argumentName));
+
+        private static List<ScenarioCompletionItem> PoseCompletions(string source, int lineStart, ScenarioCommandDescriptor showCharacter,
+            CompletionContext context)
+        {
+            List<ScenarioCompletionItem> result = new List<ScenarioCompletionItem>();
+            CharacterRecord record = ScenarioCharacterCatalog.FindRecord(FindCharacterIdOnLine(source, lineStart, showCharacter, context.Keyword));
+            if (record == null) return result;
+            foreach (string pose in ScenarioCastFacts.ScriptPoseNames(record).Distinct(StringComparer.Ordinal))
+            {
+                if (pose.StartsWith(context.Prefix, StringComparison.OrdinalIgnoreCase))
+                    result.Add(Item(context, pose, FormatValue(context, pose)));
+            }
+
+            return result;
+        }
+
+        private static string FindCharacterIdOnLine(string source, int lineStart, ScenarioCommandDescriptor showCharacter, string keyword)
+        {
+            int lineEnd = source.IndexOf('\n', lineStart);
+            string line = source.Substring(lineStart, (lineEnd < 0 ? source.Length : lineEnd) - lineStart).Trim();
+            int separator = line.IndexOfAny(s_spaceOrTab);
+            if (separator < 0) return null;
+
+            string firstPositionalArgument = null;
+            foreach (string token in ScenarioTextParser.SplitArguments(line.Substring(separator + 1)))
+            {
+                int colon = ScenarioTextParser.FindNamedArgumentColon(token, keyword);
+                if (colon < 0) firstPositionalArgument ??= token.Trim('"');
+                else if (IsArgumentOfField(showCharacter, nameof(CommandShowCharacter.CharacterId), token.Substring(0, colon)))
+                    return token.Substring(colon + 1).Trim('"');
+            }
+
+            return firstPositionalArgument;
+        }
+
         private static List<ScenarioCompletionItem> VariableCompletions(ScenarioProjectIndex index, CompletionContext context)
         {
             List<ScenarioCompletionItem> result = new List<ScenarioCompletionItem>();
@@ -222,7 +273,6 @@ namespace ScenarioEngine.Editor
             return result;
         }
 
-        /// <summary>Preset variables, then variables only scenarios set, as key and short description.</summary>
         private static List<KeyValuePair<string, string>> KnownVariables(ScenarioProjectIndex index)
         {
             List<KeyValuePair<string, string>> variables = new List<KeyValuePair<string, string>>();
@@ -237,11 +287,6 @@ namespace ScenarioEngine.Editor
         private static readonly string[] s_assignmentOperators = { "=", "+=", "-=", "?=", "++", "--" };
         private static readonly char[] s_spaceOrTab = { ' ', '\t' };
 
-        /// <summary>
-        /// Completes the variable name being typed in an @set line or inside a quoted set: or condition:
-        /// list, where ';' starts the next entry. A fully typed set: or @set name also offers its operators.
-        /// Returns false when the cursor is not in such a list.
-        /// </summary>
         private static bool TryGetVariableListCompletions(string source, string line, int lineStart, int cursor,
             ScenarioProjectIndex index, out List<ScenarioCompletionItem> items)
         {
@@ -258,8 +303,6 @@ namespace ScenarioEngine.Editor
             int entryStart = FindListEntryStart(line, listStart);
             string prefix = line.Substring(entryStart);
 
-            // The name being typed is the run of name characters before the cursor. Past the start of an entry it is
-            // only completed inside an expression: an if: condition, or an assignment value after its operator.
             int typedStart = FindTypedNameStart(prefix);
             string before = prefix.Substring(0, typedStart);
             bool isValue = isAssignmentList && before.IndexOf('=') >= 0;
@@ -275,10 +318,6 @@ namespace ScenarioEngine.Editor
             return true;
         }
 
-        /// <summary>
-        /// Finds where the variable list begins on the line: the whole tail of an @set line, or the inside of
-        /// a still-open quoted set:, if: or condition: value. False when the line holds no such list.
-        /// </summary>
         private static bool TryFindVariableListStart(string line, int tailStart, string keyword, out int listStart,
             out bool isAssignmentList, out bool isCondition)
         {
@@ -306,7 +345,6 @@ namespace ScenarioEngine.Editor
             return true;
         }
 
-        /// <summary>Position of the quote still open at the end of <paramref name="tail"/>; -1 when every quote is closed.</summary>
         private static int FindOpenQuote(string tail)
         {
             int openQuote = -1;
@@ -318,7 +356,6 @@ namespace ScenarioEngine.Editor
             return openQuote;
         }
 
-        /// <summary>The current list entry starts after the last ';', clamped to the list start, skipping spaces.</summary>
         private static int FindListEntryStart(string line, int listStart)
         {
             int entryStart = line.LastIndexOf(';') + 1;
@@ -327,7 +364,6 @@ namespace ScenarioEngine.Editor
             return entryStart;
         }
 
-        /// <summary>Start of the trailing run of letters, digits and '_' in <paramref name="prefix"/>.</summary>
         private static int FindTypedNameStart(string prefix)
         {
             int typedStart = prefix.Length;
@@ -336,7 +372,6 @@ namespace ScenarioEngine.Editor
             return typedStart;
         }
 
-        /// <summary>End of the run of letters, digits and '_' that continues past the cursor.</summary>
         private static int FindVariableNameEnd(string source, int cursor)
         {
             int end = cursor;
@@ -363,14 +398,13 @@ namespace ScenarioEngine.Editor
         {
             foreach (string function in ScenarioExpression.FunctionNames)
             {
-                // random() is rejected in conditions; rolls belong in @set.
-                if (isCondition && function == "random") continue;
+                bool conditionsRejectFunction = isCondition && function == "random";
+                if (conditionsRejectFunction) continue;
                 if (typedName.Length == 0 || !function.StartsWith(typedName, StringComparison.OrdinalIgnoreCase)) continue;
                 AddListItem(items, function + "(", function + "(", "function", replacementStart, replacementEnd);
             }
         }
 
-        /// <summary>True when <paramref name="text"/> ends inside a 'quoted' or "quoted" text value.</summary>
         private static bool IsInsideQuotedText(string text)
         {
             char open = '\0';

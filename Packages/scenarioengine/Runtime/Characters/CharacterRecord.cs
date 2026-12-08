@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using UnityEngine;
 
@@ -42,6 +43,12 @@ namespace ScenarioEngine
             "Empty means the character only speaks.")]
         private GameObject _lookPrefab;
 
+        [SerializeField]
+        [Tooltip(
+            "The poses scenarios can name in '@char ID pose:...', such as sit or wave. Each look maps them to its own " +
+            "animations or sprites. A letter, then letters, digits or '_'. Empty takes the pose names from the look prefab.")]
+        private List<string> _poseIds = new List<string>();
+
         public string Id => _id;
         public string DisplayName => _displayName;
         public bool OverridesSpeakerStyle => _overridesSpeakerStyle;
@@ -50,6 +57,7 @@ namespace ScenarioEngine
         public Color SpeakerColor => _speakerColor;
         public Sprite Avatar => _avatar;
         public GameObject LookPrefab => _lookPrefab;
+        public IReadOnlyList<string> PoseIds => _poseIds;
 
         public CharacterRecord(string id, string displayName)
         {
@@ -74,6 +82,12 @@ namespace ScenarioEngine
         internal CharacterRecord WithLookPrefab(GameObject lookPrefab)
         {
             _lookPrefab = lookPrefab;
+            return this;
+        }
+
+        internal CharacterRecord WithPoseIds(params string[] poseIds)
+        {
+            _poseIds = new List<string>(poseIds);
             return this;
         }
 

@@ -39,7 +39,7 @@ namespace ScenarioEngine.Tests
             List<bool> callsWhileShown = null;
             _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
             {
-                callsWhileShown = new List<bool>(_scene.ShownLook("GUIDE").SpeakingCalls);
+                callsWhileShown = new List<bool>(_scene.ShownLook("GUIDE").SpeakingChanges);
                 return UniTask.CompletedTask;
             };
 
@@ -47,6 +47,35 @@ namespace ScenarioEngine.Tests
 
             Assert.That(callsWhileShown, Is.EqualTo(new[] { true }));
             Assert.That(_speaking, Is.EqualTo(new[] { "GUIDE on", "GUIDE off" }));
+        }
+
+        [Test]
+        public async Task VoicedLine_LetsTheStageGiveItsLoudnessToTheSpeakerOnly()
+        {
+            _scene.Loader.Add("Root.2");
+            SoScenario root = _scene.NewScenario("Root", ShowGuide(), VoiceTestScene.Line("Hello", "guide"));
+            RecordingCharacterLook look = null;
+            string speakerWhileShown = null;
+            float loudnessWhileShown = -1f;
+            float loudnessFromAnotherSpeaker = -1f;
+            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            {
+                look = _scene.ShownLook("GUIDE");
+                speakerWhileShown = _scene.Player.CurrentLineSpeakerId;
+                _scene.Stage.SetVoiceLoudness(speakerWhileShown, 0.4f);
+                loudnessWhileShown = look.VoiceLoudness;
+                _scene.Stage.SetVoiceLoudness("NAR", 0.9f);
+                loudnessFromAnotherSpeaker = look.VoiceLoudness;
+                return UniTask.CompletedTask;
+            };
+
+            await _scene.Runner.PlayScenarioAsync(root);
+
+            Assert.That(speakerWhileShown, Is.EqualTo("GUIDE"));
+            Assert.That(loudnessWhileShown, Is.EqualTo(0.4f));
+            Assert.That(loudnessFromAnotherSpeaker, Is.EqualTo(0.4f));
+            Assert.That(look.IsSpeaking, Is.False);
+            Assert.That(look.VoiceLoudness, Is.Zero);
         }
 
         [Test]
@@ -63,7 +92,7 @@ namespace ScenarioEngine.Tests
 
             await _scene.Runner.PlayScenarioAsync(root);
 
-            Assert.That(look.SpeakingCalls, Is.EqualTo(new[] { true, false }));
+            Assert.That(look.SpeakingChanges, Is.EqualTo(new[] { true, false }));
         }
 
         [Test]
@@ -109,7 +138,7 @@ namespace ScenarioEngine.Tests
             await _scene.Runner.StopScenarioAsync();
             await active;
 
-            Assert.That(look.SpeakingCalls, Is.EqualTo(new[] { true, false }));
+            Assert.That(look.SpeakingChanges, Is.EqualTo(new[] { true, false }));
         }
 
         [Test]
@@ -125,7 +154,7 @@ namespace ScenarioEngine.Tests
 
             await _scene.Runner.PlayScenarioAsync(root);
 
-            Assert.That(look.SpeakingCalls, Is.Empty);
+            Assert.That(look.SpeakingChanges, Is.Empty);
             Assert.That(_speaking, Is.Empty);
         }
 

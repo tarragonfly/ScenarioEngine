@@ -383,6 +383,7 @@ namespace ScenarioEngine.Editor
             avatarPreview.style.alignSelf = Align.FlexEnd;
             _characterDetails.Add(avatarPreview);
             _characterDetails.Add(BoundField(path + "._lookPrefab", "Look Prefab"));
+            _characterDetails.Add(BoundField(path + "._poseIds", "Pose IDs"));
             Label lookSummary = new Label { name = "look-summary" };
             lookSummary.style.whiteSpace = WhiteSpace.Normal;
             lookSummary.style.marginLeft = 4f;
@@ -434,6 +435,7 @@ namespace ScenarioEngine.Editor
             character.FindPropertyRelative("_overridesSpeakerColor").boolValue = false;
             character.FindPropertyRelative("_avatar").objectReferenceValue = null;
             character.FindPropertyRelative("_lookPrefab").objectReferenceValue = null;
+            character.FindPropertyRelative("_poseIds").arraySize = 0;
             ApplyAndSelect(index);
         }
 

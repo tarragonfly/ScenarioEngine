@@ -2,6 +2,8 @@ using System.Collections.Generic;
 
 using NUnit.Framework;
 
+using ScenarioEngine.Testing;
+
 using UnityEditor;
 using UnityEditor.Animations;
 
@@ -31,6 +33,36 @@ namespace ScenarioEngine.Tests
 
             Assert.DoesNotThrow(() => stage.SetSpeaking("GUIDE", true));
             Assert.DoesNotThrow(() => stage.SetSpeaking(null, true));
+        }
+
+        [Test]
+        public void Look_KeepsVoiceLoudnessOnlyWhileSpeaking()
+        {
+            RecordingCharacterLook look = Track(new GameObject("Look")).AddComponent<RecordingCharacterLook>();
+
+            look.SetVoiceLoudness(0.5f);
+            float beforeSpeaking = look.VoiceLoudness;
+            look.SetSpeaking(true);
+            look.SetVoiceLoudness(1.5f);
+            float whileSpeaking = look.VoiceLoudness;
+            look.SetSpeaking(true);
+            look.SetSpeaking(false);
+
+            Assert.That(beforeSpeaking, Is.Zero);
+            Assert.That(whileSpeaking, Is.EqualTo(1f));
+            Assert.That(look.IsSpeaking, Is.False);
+            Assert.That(look.VoiceLoudness, Is.Zero);
+            Assert.That(look.SpeakingChanges, Is.EqualTo(new[] { true, false }));
+        }
+
+        [Test]
+        public void MeasureLoudness_IsTheRootMeanSquareOfTheSamplesAtFullVolume()
+        {
+            float[] samples = { 0.2f, -0.2f, 0.2f, -0.2f };
+
+            Assert.That(ScenarioVoicePlayer.MeasureLoudness(samples, 1f), Is.EqualTo(0.2f).Within(0.0001f));
+            Assert.That(ScenarioVoicePlayer.MeasureLoudness(samples, 0.5f), Is.EqualTo(0.4f).Within(0.0001f));
+            Assert.That(ScenarioVoicePlayer.MeasureLoudness(samples, 0f), Is.Zero);
         }
 
         [Test]

@@ -102,12 +102,54 @@ namespace ScenarioEngine.Editor
             }
 
             CollectDisplayNamePlaceholders(record, index, castPath, diagnostics, facts);
+            CollectPoseIds(record, index, castPath, diagnostics, facts);
             if (record.LookPrefab == null) return;
             facts.CharactersWithLook.Add(record.Id);
             List<string> problems = DescribeLookProblems(record, out CharacterLook look);
             foreach (string problem in problems) Report(diagnostics, "SCN-CHARACTER-LOOK", problem, castPath, index);
-            if (look != null && look.PoseNames != null)
-                facts.PoseNames[record.Id] = new HashSet<string>(look.PoseNames.Where(pose => !string.IsNullOrWhiteSpace(pose)), StringComparer.Ordinal);
+            if (look == null) return;
+            if (record.PoseIds.Count == 0) facts.PoseNames[record.Id] = new HashSet<string>(ScriptPoseNames(record), StringComparer.Ordinal);
+            else ReportPoseIdsWithoutLookEntry(record, look, index, castPath, diagnostics);
+        }
+
+        public static IEnumerable<string> ScriptPoseNames(CharacterRecord record)
+        {
+            if (record.PoseIds.Count > 0) return record.PoseIds.Where(pose => !string.IsNullOrWhiteSpace(pose));
+            CharacterLook look = record.LookPrefab == null ? null : record.LookPrefab.GetComponent<CharacterLook>();
+            if (look == null || look.PoseNames == null) return Array.Empty<string>();
+            return look.PoseNames.Where(pose => !string.IsNullOrWhiteSpace(pose));
+        }
+
+        private static void CollectPoseIds(CharacterRecord record, int index, string castPath, List<ScenarioDiagnostic> diagnostics,
+            ScenarioCastFacts facts)
+        {
+            if (record.PoseIds.Count == 0) return;
+            HashSet<string> poseIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string poseId in record.PoseIds)
+            {
+                if (!CharacterRecord.IsValidId(poseId))
+                    Report(diagnostics, "SCN-CHARACTER-POSE-ID",
+                        $"Character '{record.Id}': pose ID '{poseId}' needs to start with a letter and use only letters, digits or '_'.",
+                        castPath, index);
+                else if (!poseIds.Add(poseId))
+                    Report(diagnostics, "SCN-CHARACTER-POSE-ID", $"Character '{record.Id}': pose ID '{poseId}' is listed more than once.",
+                        castPath, index);
+            }
+
+            facts.PoseNames[record.Id] = poseIds;
+        }
+
+        private static void ReportPoseIdsWithoutLookEntry(CharacterRecord record, CharacterLook look, int index, string castPath,
+            List<ScenarioDiagnostic> diagnostics)
+        {
+            HashSet<string> lookPoses = new HashSet<string>(look.PoseNames ?? Array.Empty<string>(), StringComparer.Ordinal);
+            HashSet<string> reported = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string poseId in record.PoseIds)
+            {
+                if (!CharacterRecord.IsValidId(poseId) || lookPoses.Contains(poseId) || !reported.Add(poseId)) continue;
+                Report(diagnostics, "SCN-CHARACTER-POSE-UNMAPPED",
+                    $"Character '{record.Id}': pose ID '{poseId}' has no entry in look prefab '{record.LookPrefab.name}'.", castPath, index);
+            }
         }
 
         private static void CollectDisplayNamePlaceholders(CharacterRecord record, int index, string castPath,
@@ -140,6 +182,7 @@ namespace ScenarioEngine.Editor
 
             List<string> lookProblems = new List<string>();
             look.CollectProblems(lookProblems);
+            foreach (BlendShapeFace face in record.LookPrefab.GetComponents<BlendShapeFace>()) face.CollectProblems(lookProblems);
             foreach (string problem in lookProblems) problems.Add($"Character '{record.Id}': {problem}");
             return problems;
         }

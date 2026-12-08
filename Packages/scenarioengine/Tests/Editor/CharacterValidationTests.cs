@@ -84,6 +84,42 @@ namespace ScenarioEngine.Editor.Tests
         }
 
         [Test]
+        public void Collect_ReportsBadAndRepeatedPoseIdsAndIdsTheLookHasNoEntryFor()
+        {
+            GameObject lookPrefab = Track(new GameObject("Mia Look"));
+            lookPrefab.AddComponent<RecordingCharacterLook>();
+            CharacterCast cast = Track(TestCharacterCasts.With(
+                new CharacterRecord("MIA", "Mia").WithLookPrefab(lookPrefab).WithPoseIds("Idle", "Wave", "Wave", "2x"),
+                new CharacterRecord("NAR", "Narrator").WithPoseIds("Nod")));
+            List<ScenarioDiagnostic> diagnostics = new List<ScenarioDiagnostic>();
+
+            ScenarioCastFacts facts = ScenarioCastFacts.Collect(cast, "Characters.asset", diagnostics);
+
+            Assert.That(diagnostics.Select(item => item.Code), Is.EquivalentTo(new[]
+            {
+                "SCN-CHARACTER-POSE-ID", "SCN-CHARACTER-POSE-ID", "SCN-CHARACTER-POSE-UNMAPPED",
+            }));
+            Assert.That(diagnostics.Single(item => item.Code == "SCN-CHARACTER-POSE-UNMAPPED").Message, Does.Contain("'Wave'"));
+            Assert.That(facts.PoseNames["MIA"], Is.EquivalentTo(new[] { "Idle", "Wave" }));
+            Assert.That(facts.PoseNames["NAR"], Is.EquivalentTo(new[] { "Nod" }));
+        }
+
+        [TestCase("@char MIA pose:Wave", null)]
+        [TestCase("@char MIA pose:Happy", "SCN-STAGE-POSE")]
+        public void StageCommands_WithPoseIds_AcceptOnlyTheIds(string source, string expectedCode)
+        {
+            GameObject lookPrefab = Track(new GameObject("Mia Look"));
+            lookPrefab.AddComponent<RecordingCharacterLook>();
+            CharacterCast cast = Track(TestCharacterCasts.With(
+                new CharacterRecord("MIA", "Mia").WithLookPrefab(lookPrefab).WithPoseIds("Idle", "Wave")));
+
+            string[] codes = ValidateStageCommands(cast, source);
+
+            if (expectedCode == null) Assert.That(codes, Is.Empty);
+            else Assert.That(codes, Is.EqualTo(new[] { expectedCode }));
+        }
+
+        [Test]
         public void Collect_ReportsAMissingCharactersAsset()
         {
             List<ScenarioDiagnostic> diagnostics = new List<ScenarioDiagnostic>();
@@ -107,6 +143,15 @@ namespace ScenarioEngine.Editor.Tests
             CharacterCast cast = Track(TestCharacterCasts.With(
                 new CharacterRecord("NAR", "Narrator"),
                 new CharacterRecord("MIA", "Mia").WithLookPrefab(lookPrefab)));
+
+            string[] codes = ValidateStageCommands(cast, source);
+
+            if (expectedCode == null) Assert.That(codes, Is.Empty);
+            else Assert.That(codes, Is.EqualTo(new[] { expectedCode }));
+        }
+
+        private static string[] ValidateStageCommands(CharacterCast cast, string source)
+        {
             ScenarioCastFacts facts = ScenarioCastFacts.Collect(cast, "Characters.asset", new List<ScenarioDiagnostic>());
             Assert.That(ScenarioTextParser.TryParse(source, "test", out List<CommandBase> commands, out List<string> errors),
                 Is.True, string.Join("\n", errors));
@@ -116,9 +161,7 @@ namespace ScenarioEngine.Editor.Tests
 
             ScenarioProjectValidator.ValidateCommands(pass, commands, null, validateProjectResources: false);
 
-            string[] codes = result.Diagnostics.Select(item => item.Code).ToArray();
-            if (expectedCode == null) Assert.That(codes, Is.Empty);
-            else Assert.That(codes, Is.EqualTo(new[] { expectedCode }));
+            return result.Diagnostics.Select(item => item.Code).ToArray();
         }
 
         private T Track<T>(T created) where T : Object

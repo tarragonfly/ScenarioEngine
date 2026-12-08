@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 using NUnit.Framework;
@@ -34,6 +35,26 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(time, Is.Not.Null);
             Assert.That(time.ReplacementStart, Is.EqualTo(10));
             Assert.That(time.ReplacementLength, Is.EqualTo(2));
+        }
+
+        [TestCase("@char SUSIE pose:w", "wave")]
+        [TestCase("@char character:susie pose:", "sit,wave")]
+        [TestCase("@char pose:s SUSIE", "sit")]
+        public void GetCompletions_PoseValue_ListsThePoseIdsOfTheCharacterOnTheLine(string source, string expectedPoses)
+        {
+            using TemporaryCharacterCast characters = new TemporaryCharacterCast();
+            characters.Cast.Add(new CharacterRecord("SUSIE", "Susie").WithPoseIds("sit", "wave"));
+            characters.Cast.Add(new CharacterRecord("NAR", "Narrator").WithPoseIds("nod"));
+            int cursor = source.IndexOf("pose:", StringComparison.Ordinal) + "pose:".Length;
+            while (cursor < source.Length && source[cursor] != ' ') cursor++;
+
+            List<ScenarioCompletionItem> completions = ScenarioCompletionService.GetCompletions(source, cursor);
+
+            Assert.That(completions.ConvertAll(item => item.Label), Is.EqualTo(expectedPoses.Split(',')));
+            Assert.That(completions.TrueForAll(item => item.InsertText == $"\"{item.Label}\""), Is.True);
+            int valueStart = source.IndexOf("pose:", StringComparison.Ordinal) + "pose:".Length;
+            Assert.That(completions.TrueForAll(item => item.ReplacementStart == valueStart && item.ReplacementLength == cursor - valueStart),
+                Is.True);
         }
 
         [Test]
@@ -150,7 +171,7 @@ namespace ScenarioEngine.Editor.Tests
         public void GetCompletions_InsideArgumentName_ReplacesExistingEqualsOnce()
         {
             const string source = "@setgo name:Door active:true";
-            int cursor = source.IndexOf("active", System.StringComparison.Ordinal) + 3;
+            int cursor = source.IndexOf("active", StringComparison.Ordinal) + 3;
 
             List<ScenarioCompletionItem> completions = ScenarioCompletionService.GetCompletions(source, cursor);
             ScenarioCompletionItem completion = completions.Find(item => item.InsertText == "active:");

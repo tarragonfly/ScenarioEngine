@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using ScenarioEngine.Inspector;
+
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor.Animations;
@@ -13,7 +15,12 @@ namespace ScenarioEngine
         [Serializable]
         private sealed class AnimatorPose
         {
-            [Tooltip("The pose name scenarios use, such as Happy in '@char ANA pose:Happy'.")]
+#if UNITY_EDITOR
+            [Dropdown(nameof(AnimatorCharacterLook.PoseIdChoices), AllowTyping = true)]
+#endif
+            [Tooltip(
+                "The pose this entry plays, one of the character's Pose IDs, such as wave in '@char ANA pose:wave'. " +
+                "A character with no Pose IDs uses this name as the pose.")]
             public string Name;
 
             [Tooltip("The Animator state this pose plays.")]
@@ -86,7 +93,7 @@ namespace ScenarioEngine
             }
         }
 
-        public override void SetSpeaking(bool speaking)
+        protected override void OnSpeakingChanged(bool speaking)
         {
             if (string.IsNullOrEmpty(_speakingParameter) || _animator == null || !_animator.isActiveAndEnabled) return;
             if (HasBoolParameter(_animator.parameters, _speakingParameter)) _animator.SetBool(_speakingParameter, speaking);

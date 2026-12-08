@@ -677,6 +677,28 @@ namespace ScenarioEngine.Tests
             }
         }
 
+        [TestCase("Happy", ScenarioRunStatus.Completed)]
+        [TestCase("Wave", ScenarioRunStatus.Failed)]
+        [TestCase("Sad", ScenarioRunStatus.Failed)]
+        public async Task ShowCharacter_WithPoseIds_NeedsAnIdTheLookHasAnEntryFor(string pose, ScenarioRunStatus expected)
+        {
+            _database.Characters = Track(TestCharacterCasts.With(
+                new CharacterRecord("MIA", "Mia").WithLookPrefab(_lookPrefab.gameObject).WithPoseIds("Idle", "Happy", "Wave")));
+            AttachStage();
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                ScenarioRunResult result = await PlayAsync("PoseIds", Show("MIA", pose, "Left"));
+
+                Assert.That(result.Status, Is.EqualTo(expected));
+                if (expected == ScenarioRunStatus.Completed) Assert.That(ShownLook("MIA").AppliedPoses, Is.EqualTo(new[] { pose }));
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
+            }
+        }
+
         [Test]
         public void TextCommands_ParseIntoStageCommands()
         {

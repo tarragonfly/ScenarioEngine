@@ -44,6 +44,14 @@ namespace ScenarioEngine
             if (_runner != null) _runner.DetachStage(this);
         }
 
+        private void Update()
+        {
+            ScenarioVoicePlayer voicePlayer = _runner != null ? _runner.VoicePlayer : null;
+            string speakerId = voicePlayer != null ? voicePlayer.CurrentLineSpeakerId : null;
+            if (string.IsNullOrEmpty(speakerId) || !IsShowing(speakerId)) return;
+            SetVoiceLoudness(speakerId, voicePlayer.MeasureLineVoiceLoudness());
+        }
+
         internal void AdvanceTransitions(float deltaSeconds)
         {
             foreach (ShownCharacter character in ShownAndLeavingCharacters()) Advance(character.Tweens, deltaSeconds);
@@ -82,6 +90,12 @@ namespace ScenarioEngine
         {
             if (string.IsNullOrEmpty(characterId) || !_shown.TryGetValue(characterId, out ShownCharacter shown)) return;
             if (shown.Look != null) shown.Look.SetSpeaking(speaking);
+        }
+
+        internal void SetVoiceLoudness(string characterId, float loudness)
+        {
+            if (string.IsNullOrEmpty(characterId) || !_shown.TryGetValue(characterId, out ShownCharacter shown)) return;
+            if (shown.Look != null) shown.Look.SetVoiceLoudness(loudness);
         }
 
         public bool TryGetAnchor(string slot, out Transform anchor)

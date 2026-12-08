@@ -12,9 +12,24 @@ namespace ScenarioEngine.Editor
 
         private const string ListItemPathStart = ".Array.data[";
 
-        public static string PathOf(SerializedProperty field)
+        public static string PathOf(SerializedProperty field) => PathOf(field.propertyPath);
+
+        public static bool TryReadMemberOfNearestOwner(SerializedObject serializedObject, string ownerPath, string member,
+            out object value)
         {
-            string path = field.propertyPath;
+            string path = ownerPath;
+            while (!TryReadMember(serializedObject, path, member, out value, out _))
+            {
+                if (path.Length == 0) return false;
+                path = PathOf(path);
+            }
+
+            return true;
+        }
+
+        private static string PathOf(string propertyPath)
+        {
+            string path = propertyPath;
             int listItemStart = path.LastIndexOf(ListItemPathStart, StringComparison.Ordinal);
             while (listItemStart >= 0 && path.EndsWith("]", StringComparison.Ordinal))
             {

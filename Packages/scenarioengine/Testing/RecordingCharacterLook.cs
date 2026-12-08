@@ -8,7 +8,7 @@ namespace ScenarioEngine.Testing
         private static readonly string[] Poses = { "Idle", "Happy" };
 
         public readonly List<string> AppliedPoses = new List<string>();
-        public readonly List<bool> SpeakingCalls = new List<bool>();
+        public readonly List<bool> SpeakingChanges = new List<bool>();
         public float Opacity = -1f;
         public bool ThrowsOnSetOpacity;
         public bool ThrowsCancellationOnSetOpacity;
@@ -25,7 +25,7 @@ namespace ScenarioEngine.Testing
             return true;
         }
 
-        public override void SetSpeaking(bool speaking) => SpeakingCalls.Add(speaking);
+        protected override void OnSpeakingChanged(bool speaking) => SpeakingChanges.Add(speaking);
 
         public override void SetOpacity(float opacity)
         {

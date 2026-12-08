@@ -25,8 +25,12 @@ namespace ScenarioEngine
         {
             if (profile.LookPrefab == null) return $"Character '{profile.Id}' has no look prefab, so it can't go on stage.";
             if (!profile.LookPrefab.TryGetComponent(out CharacterLook look)) return $"Look prefab '{profile.LookPrefab.name}' of '{profile.Id}' has no Character Look component.";
-            if (!string.IsNullOrWhiteSpace(pose) && !HasPose(look, pose))
-                return $"Character '{profile.Id}' has no pose '{pose}'. Its poses: {string.Join(", ", look.PoseNames ?? Array.Empty<string>())}.";
+            if (!string.IsNullOrWhiteSpace(pose))
+            {
+                string poseProblem = FindPoseProblem(profile, look, pose);
+                if (poseProblem != null) return poseProblem;
+            }
+
             if (!runner.Characters.HasStageSlot(slot)) return $"Stage slot '{slot}' is not one of the stage slots in the characters asset.";
             return FindStageProblem(runner, slot);
         }
@@ -68,10 +72,20 @@ namespace ScenarioEngine
         public static bool IsValidSeconds(float seconds) =>
             !float.IsNaN(seconds) && !float.IsInfinity(seconds) && (seconds >= 0f || Mathf.Approximately(seconds, UseDefaultSeconds));
 
-        private static bool HasPose(CharacterLook look, string pose)
+        private static string FindPoseProblem(CharacterProfile profile, CharacterLook look, string pose)
         {
-            IReadOnlyList<string> poses = look.PoseNames;
-            if (poses == null) return false;
+            IReadOnlyList<string> lookPoses = look.PoseNames ?? Array.Empty<string>();
+            if (profile.PoseIds.Count == 0)
+                return Contains(lookPoses, pose) ? null : $"Character '{profile.Id}' has no pose '{pose}'. Its poses: {string.Join(", ", lookPoses)}.";
+            if (!Contains(profile.PoseIds, pose))
+                return $"Character '{profile.Id}' has no pose '{pose}'. Its pose IDs: {string.Join(", ", profile.PoseIds)}.";
+            return Contains(lookPoses, pose)
+                ? null
+                : $"Character '{profile.Id}' has pose ID '{pose}', but look prefab '{profile.LookPrefab.name}' has no entry for it.";
+        }
+
+        private static bool Contains(IReadOnlyList<string> poses, string pose)
+        {
             for (int index = 0; index < poses.Count; index++)
             {
                 if (string.Equals(poses[index], pose, StringComparison.Ordinal)) return true;

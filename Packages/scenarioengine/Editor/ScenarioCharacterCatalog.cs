@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using ScenarioEngine.Inspector;
 
 using UnityEditor;
+using UnityEditor.SceneManagement;
 
 namespace ScenarioEngine.Editor
 {
@@ -13,6 +14,18 @@ namespace ScenarioEngine.Editor
         {
             string path = ScenarioEngineSettings.instance.CharactersAssetPath;
             return string.IsNullOrWhiteSpace(path) ? null : AssetDatabase.LoadAssetAtPath<CharacterCast>(path);
+        }
+
+        public static CharacterRecord FindRecord(string characterId)
+        {
+            CharacterCast cast = LoadCast();
+            if (cast == null || string.IsNullOrWhiteSpace(characterId)) return null;
+            foreach (CharacterRecord record in cast.Characters)
+            {
+                if (record != null && string.Equals(record.Id, characterId, StringComparison.OrdinalIgnoreCase)) return record;
+            }
+
+            return null;
         }
 
         public static List<CharacterProfile> LoadProfiles()
@@ -42,6 +55,35 @@ namespace ScenarioEngine.Editor
             }
 
             return choices;
+        }
+
+        public static List<DropdownChoice> BuildPoseIdChoices(CharacterLook look)
+        {
+            List<DropdownChoice> choices = new List<DropdownChoice>();
+            CharacterCast cast = LoadCast();
+            string lookPrefabPath = look == null ? null : FindLookPrefabPath(look);
+            if (cast == null || string.IsNullOrEmpty(lookPrefabPath)) return choices;
+
+            HashSet<string> added = new HashSet<string>(StringComparer.Ordinal);
+            foreach (CharacterRecord record in cast.Characters)
+            {
+                if (record == null || record.LookPrefab == null || AssetDatabase.GetAssetPath(record.LookPrefab) != lookPrefabPath) continue;
+                foreach (string poseId in record.PoseIds)
+                {
+                    if (!string.IsNullOrWhiteSpace(poseId) && added.Add(poseId)) choices.Add(new DropdownChoice(poseId, poseId));
+                }
+            }
+
+            return choices;
+        }
+
+        private static string FindLookPrefabPath(CharacterLook look)
+        {
+            PrefabStage prefabStage = PrefabStageUtility.GetPrefabStage(look.gameObject);
+            if (prefabStage != null) return prefabStage.assetPath;
+            return PrefabUtility.IsPartOfPrefabAsset(look)
+                ? AssetDatabase.GetAssetPath(look)
+                : PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(look);
         }
 
         public static string EditorName(CharacterProfile profile)

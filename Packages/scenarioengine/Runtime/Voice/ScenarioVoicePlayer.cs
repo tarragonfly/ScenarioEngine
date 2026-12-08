@@ -13,6 +13,7 @@ namespace ScenarioEngine
     public sealed class ScenarioVoicePlayer : MonoBehaviour
     {
         internal const string KeptVoiceEffectKey = "kept-voice";
+        private const int LoudnessSampleCount = 1024;
 
         private sealed class PlayingVoice
         {
@@ -68,6 +69,7 @@ namespace ScenarioEngine
 
         private readonly Dictionary<string, float> _speakerVolumes = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         private readonly List<ClipLoad> _waitingLoads = new List<ClipLoad>();
+        private readonly float[] _loudnessSamples = new float[LoudnessSampleCount];
         private AudioSource _lineSource;
         private AudioSource _keptSource;
         private PlayingVoice _line;
@@ -81,6 +83,7 @@ namespace ScenarioEngine
 
         public bool IsLineVoicePlaying => _line != null;
         public string CurrentLineVoiceKey => _line?.Key;
+        public string CurrentLineSpeakerId => _line?.SpeakerId;
         public float CurrentLineVoiceLength => _line?.Length ?? 0f;
         public bool IsKeptVoicePlaying => _kept != null;
         public string CurrentKeptVoiceKey => _kept?.Key;
@@ -131,6 +134,21 @@ namespace ScenarioEngine
         }
 
         public UniTask PlayAsync(string key, string speakerId, CancellationToken ct) => PlayLineKeyAsync(key, speakerId, 1f, false, ct);
+
+        public float MeasureLineVoiceLoudness()
+        {
+            if (_line == null || _lineSource == null || !_lineSource.isPlaying) return 0f;
+            _lineSource.GetOutputData(_loudnessSamples, 0);
+            return MeasureLoudness(_loudnessSamples, _lineSource.volume);
+        }
+
+        internal static float MeasureLoudness(float[] samples, float volume)
+        {
+            if (samples.Length == 0 || volume <= 0f) return 0f;
+            float sumOfSquares = 0f;
+            foreach (float sample in samples) sumOfSquares += sample * sample;
+            return Mathf.Clamp01(Mathf.Sqrt(sumOfSquares / samples.Length) / volume);
+        }
 
         public UniTask WaitForLineVoiceAsync(CancellationToken ct)
         {
