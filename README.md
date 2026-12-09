@@ -167,6 +167,7 @@ Every frame, the stage sets `CharacterLook.VoiceLoudness` on the shown character
 `BlendShapeFace` goes on the look prefab next to its `CharacterLook`. It writes blend shape weights on its Face Renderer in `LateUpdate`, after the Animator:
 
 - Mouth Open Shape follows the loudness, from weight 0 at Closed Mouth Loudness to Open Mouth Weight at Open Mouth Loudness, smoothed over Mouth Smoothing Seconds. Leave it empty for a character without a mouth.
+- Flat Mouth Shape names a blend shape of the open mouth flattened to a line. Set it on a face whose Mouth Open Shape swaps mouth drawings and shows no mouth at a partial weight. The open mouth then blends between the two shapes by the smoothed loudness: at height `h` from 0 to 1, Mouth Open Shape is at `h` times Open Mouth Weight and Flat Mouth Shape at the rest of Open Mouth Weight. Below Smallest Open Mouth Height the mouth is closed and both shapes are at 0.
 - With Blinks on, the Blink Shapes close and open over Blink Seconds, every Shortest to Longest Seconds Between Blinks. Double Blink Chance is the chance of a second blink right after. Leave Blinks off when the pose animations blink.
 
 The Configuration window and validation list a missing Face Renderer and blend shapes the mesh doesn't have as problems of the character's look.

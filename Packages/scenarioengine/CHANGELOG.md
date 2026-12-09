@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `BlendShapeFace` has a Flat Mouth Shape field. It names a blend shape of the open mouth flattened to a line, for a face whose Mouth Open Shape swaps mouth drawings and shows no mouth at a partial weight.
+  - The open mouth blends between the two shapes. At height `h` from 0 to 1, Mouth Open Shape is at `h` times Open Mouth Weight and Flat Mouth Shape at the rest of Open Mouth Weight. The height follows `VoiceLoudness` between Closed Mouth Loudness and Open Mouth Loudness, smoothed over Mouth Smoothing Seconds.
+  - Below Smallest Open Mouth Height (default 0.25 of the full height) the mouth is closed and both shapes are at 0.
+  - With an empty Flat Mouth Shape the mouth blends Mouth Open Shape as in 0.4.1.
+  - The look's problems include a Flat Mouth Shape the mesh doesn't have and a Flat Mouth Shape with no Mouth Open Shape.
+
 ## 0.4.1 - 2026-12-09
 
 - `AnimatorCharacterLook.SetOpacity` writes each material's own `_BaseColor` or `_Color`, with the alpha scaled by the opacity, into a per-material `MaterialPropertyBlock`. In 0.4.0 it wrote the first material's color into one block for the whole renderer, and every other material on that renderer showed that color.
