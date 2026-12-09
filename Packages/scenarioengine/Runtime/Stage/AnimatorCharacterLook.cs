@@ -78,18 +78,22 @@ namespace ScenarioEngine
         public override void SetOpacity(float opacity)
         {
             _propertyBlock ??= new MaterialPropertyBlock();
-            foreach (Renderer meshRenderer in GetComponentsInChildren<Renderer>(true))
+            foreach (Renderer childRenderer in GetComponentsInChildren<Renderer>(true))
             {
-                meshRenderer.enabled = opacity > 0f;
-                Material material = meshRenderer.sharedMaterial;
-                if (material == null) continue;
-                int colorId = FindColorProperty(material);
-                if (colorId == 0) continue;
-                meshRenderer.GetPropertyBlock(_propertyBlock);
-                Color color = material.GetColor(colorId);
-                color.a *= opacity;
-                _propertyBlock.SetColor(colorId, color);
-                meshRenderer.SetPropertyBlock(_propertyBlock);
+                childRenderer.enabled = opacity > 0f;
+                Material[] materials = childRenderer.sharedMaterials;
+                for (int materialIndex = 0; materialIndex < materials.Length; materialIndex++)
+                {
+                    Material material = materials[materialIndex];
+                    if (material == null) continue;
+                    int colorId = FindColorProperty(material);
+                    if (colorId == 0) continue;
+                    childRenderer.GetPropertyBlock(_propertyBlock, materialIndex);
+                    Color color = material.GetColor(colorId);
+                    color.a *= opacity;
+                    _propertyBlock.SetColor(colorId, color);
+                    childRenderer.SetPropertyBlock(_propertyBlock, materialIndex);
+                }
             }
         }
 

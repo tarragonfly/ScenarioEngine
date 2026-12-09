@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `AnimatorCharacterLook.SetOpacity` writes each material's own `_BaseColor` or `_Color`, with the alpha scaled by the opacity, into a per-material `MaterialPropertyBlock`. In 0.4.0 it wrote the first material's color into one block for the whole renderer, and every other material on that renderer showed that color.
+
 ## 0.4.0 - 2026-12-08
 
 - Pose IDs. `CharacterRecord.PoseIds` lists the poses scripts can name in `@char ID pose:`, such as `sit` and `wave`, and `CharacterProfile.PoseIds` carries them. The Configuration window edits them under Pose IDs. `AnimatorCharacterLook` maps an ID to an Animator state, layer and blend time, and the sample's `SpriteCharacterLook` to a sprite and tint. A record with no pose IDs takes its poses from the look prefab's entries, as in 0.3.0.
