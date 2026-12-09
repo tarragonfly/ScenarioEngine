@@ -16,7 +16,7 @@ namespace ScenarioEngine.Tests
 {
     public sealed class BlendShapeFaceTests
     {
-        private static readonly string[] ShapeNames = { "MTH_Open", "EYE_Blink_L", "EYE_Blink_R" };
+        private static readonly string[] ShapeNames = { "MTH_Open", "MTH_Open_Flat", "EYE_Blink_L", "EYE_Blink_R" };
 
         private readonly List<Object> _created = new List<Object>();
         private RecordingCharacterLook _look;
@@ -92,6 +92,48 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
+        public void Mouth_WithAFlatMouthShape_BlendsFromTheFlatShapeToTheOpenShapeWithTheLoudness()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseFlatMouthShape("MTH_Open_Flat", smallestOpenMouthHeight: 0.25f);
+            _look.SetSpeaking(true);
+
+            _look.SetVoiceLoudness(0.11f);
+            _face.Advance(0.02f);
+            float halfLoudOpen = Weight("MTH_Open");
+            float halfLoudFlat = Weight("MTH_Open_Flat");
+            _look.SetVoiceLoudness(0.3f);
+            _face.Advance(0.02f);
+
+            Assert.That(halfLoudOpen, Is.EqualTo(50f).Within(0.01f));
+            Assert.That(halfLoudFlat, Is.EqualTo(50f).Within(0.01f));
+            Assert.That(Weight("MTH_Open"), Is.EqualTo(100f));
+            Assert.That(Weight("MTH_Open_Flat"), Is.Zero);
+        }
+
+        [Test]
+        public void Mouth_WithAFlatMouthShape_IsClosedBelowTheSmallestOpenMouthHeight()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseFlatMouthShape("MTH_Open_Flat", smallestOpenMouthHeight: 0.25f);
+            _look.SetSpeaking(true);
+
+            _look.SetVoiceLoudness(0.047f);
+            _face.Advance(0.02f);
+            float quietOpen = Weight("MTH_Open");
+            float quietFlat = Weight("MTH_Open_Flat");
+            _look.SetVoiceLoudness(0.3f);
+            _face.Advance(0.02f);
+            _look.SetSpeaking(false);
+            _face.Advance(0.02f);
+
+            Assert.That(quietOpen, Is.Zero);
+            Assert.That(quietFlat, Is.Zero);
+            Assert.That(Weight("MTH_Open"), Is.Zero);
+            Assert.That(Weight("MTH_Open_Flat"), Is.Zero);
+        }
+
+        [Test]
         public void Blink_ClosesAndOpensTheEyesAfterTheTimeBetweenBlinks()
         {
             UseBlinking(doubleBlinkChance: 0f);
@@ -154,6 +196,37 @@ namespace ScenarioEngine.Tests
             Assert.That(problems, Has.Exactly(1).Contains("'EYE_Wink'"));
             Assert.That(problems, Has.Exactly(1).Contains("Open Mouth Loudness"));
         }
+
+        [Test]
+        public void CollectProblems_ReportsAFlatMouthShapeTheMeshDoesNotHave()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseFlatMouthShape("MTH_Flat", smallestOpenMouthHeight: 0.25f);
+            List<string> problems = new List<string>();
+
+            _face.CollectProblems(problems);
+
+            Assert.That(problems, Has.Count.EqualTo(1));
+            Assert.That(problems[0], Does.Contain("'MTH_Flat'"));
+        }
+
+        [Test]
+        public void CollectProblems_ReportsAFlatMouthShapeWithNoMouthOpenShape()
+        {
+            UseFlatMouthShape("MTH_Open_Flat", smallestOpenMouthHeight: 0.25f);
+            List<string> problems = new List<string>();
+
+            _face.CollectProblems(problems);
+
+            Assert.That(problems, Has.Count.EqualTo(1));
+            Assert.That(problems[0], Does.Contain("no Mouth Open Shape"));
+        }
+
+        private void UseFlatMouthShape(string shape, float smallestOpenMouthHeight) => Configure(face =>
+        {
+            face.FindProperty("_flatMouthShape").stringValue = shape;
+            face.FindProperty("_smallestOpenMouthHeight").floatValue = smallestOpenMouthHeight;
+        });
 
         private void UseMouth(float smoothingSeconds) => Configure(face =>
         {

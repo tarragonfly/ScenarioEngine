@@ -39,6 +39,19 @@ namespace ScenarioEngine
         [Tooltip("Seconds the mouth takes to follow the loudness. Higher values move it more smoothly and later. 0 follows at once.")]
         private float _mouthSmoothingSeconds = 0.05f;
 
+        [SerializeField]
+        [Tooltip(
+            "Blend shape of the open mouth flattened to a line, such as MTH_Open_Flat. For a face whose Mouth Open Shape swaps " +
+            "mouth drawings and shows no mouth at a partial weight. With it set, the open mouth blends between this shape and " +
+            "Mouth Open Shape by the loudness, and their weights add up to Open Mouth Weight. Empty blends Mouth Open Shape itself.")]
+        private string _flatMouthShape;
+
+        [SerializeField, Range(0f, 1f)]
+        [Tooltip(
+            "With a Flat Mouth Shape: the lowest height the open mouth shows at, as a share of its full height. " +
+            "Below it the mouth is closed.")]
+        private float _smallestOpenMouthHeight = 0.25f;
+
         [Header("Blinking")]
         [SerializeField]
         [Tooltip("Close the eyes every few seconds. Leave it off when the pose animations blink.")]
@@ -66,6 +79,7 @@ namespace ScenarioEngine
         private readonly List<int> _blinkShapeIndices = new List<int>();
         private CharacterLook _look;
         private int _mouthOpenShapeIndex = -1;
+        private int _flatMouthShapeIndex = -1;
         private bool _hasFoundShapes;
         private float _mouthOpenAmount;
         private bool _isBlinking;
@@ -99,6 +113,12 @@ namespace ScenarioEngine
             }
 
             Mesh mesh = _faceRenderer.sharedMesh;
+            CollectMouthProblems(mesh, problems);
+            if (_blinks) CollectBlinkProblems(mesh, problems);
+        }
+
+        private void CollectMouthProblems(Mesh mesh, List<string> problems)
+        {
             if (!string.IsNullOrEmpty(_mouthOpenShape))
             {
                 if (mesh.GetBlendShapeIndex(_mouthOpenShape) < 0)
@@ -107,7 +127,15 @@ namespace ScenarioEngine
                     problems.Add("Blend Shape Face's Open Mouth Loudness needs to be above its Closed Mouth Loudness.");
             }
 
-            if (!_blinks) return;
+            if (string.IsNullOrEmpty(_flatMouthShape)) return;
+            if (string.IsNullOrEmpty(_mouthOpenShape))
+                problems.Add("Blend Shape Face has a Flat Mouth Shape and no Mouth Open Shape.");
+            if (mesh.GetBlendShapeIndex(_flatMouthShape) < 0)
+                problems.Add($"Blend Shape Face: mesh '{mesh.name}' has no blend shape '{_flatMouthShape}'.");
+        }
+
+        private void CollectBlinkProblems(Mesh mesh, List<string> problems)
+        {
             if (_blinkShapes.Count == 0) problems.Add("Blend Shape Face blinks but lists no Blink Shapes.");
             foreach (string shape in _blinkShapes)
             {
@@ -123,6 +151,7 @@ namespace ScenarioEngine
         {
             Mesh mesh = _faceRenderer.sharedMesh;
             _mouthOpenShapeIndex = string.IsNullOrEmpty(_mouthOpenShape) ? -1 : mesh.GetBlendShapeIndex(_mouthOpenShape);
+            _flatMouthShapeIndex = string.IsNullOrEmpty(_flatMouthShape) ? -1 : mesh.GetBlendShapeIndex(_flatMouthShape);
             _blinkShapeIndices.Clear();
             foreach (string shape in _blinkShapes)
             {
@@ -149,7 +178,16 @@ namespace ScenarioEngine
             _mouthOpenAmount = _mouthSmoothingSeconds > 0f
                 ? Mathf.Lerp(_mouthOpenAmount, target, 1f - Mathf.Exp(-deltaSeconds / _mouthSmoothingSeconds))
                 : target;
-            _faceRenderer.SetBlendShapeWeight(_mouthOpenShapeIndex, _mouthOpenAmount * _openMouthWeight);
+            float openWeight = _mouthOpenAmount * _openMouthWeight;
+            if (_flatMouthShapeIndex < 0)
+            {
+                _faceRenderer.SetBlendShapeWeight(_mouthOpenShapeIndex, openWeight);
+                return;
+            }
+
+            bool showsOpenMouth = _mouthOpenAmount > 0f && _mouthOpenAmount >= _smallestOpenMouthHeight;
+            _faceRenderer.SetBlendShapeWeight(_mouthOpenShapeIndex, showsOpenMouth ? openWeight : 0f);
+            _faceRenderer.SetBlendShapeWeight(_flatMouthShapeIndex, showsOpenMouth ? _openMouthWeight - openWeight : 0f);
         }
 
         private void AdvanceBlinking(float deltaSeconds)
