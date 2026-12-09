@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-09
 
 - `BlendShapeFace` has a Flat Mouth Shape field. It names a blend shape of the open mouth flattened to a line, for a face whose Mouth Open Shape swaps mouth drawings and shows no mouth at a partial weight.
   - The open mouth blends between the two shapes. At height `h` from 0 to 1, Mouth Open Shape is at `h` times Open Mouth Weight and Flat Mouth Shape at the rest of Open Mouth Weight. The height follows `VoiceLoudness` between Closed Mouth Loudness and Open Mouth Loudness, smoothed over Mouth Smoothing Seconds.
