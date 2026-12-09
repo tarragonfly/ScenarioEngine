@@ -13,7 +13,7 @@ namespace ScenarioEngine
 {
     public static class ScenarioEngineRelease
     {
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
     }
 
     internal sealed class SaveFormatUpgrade

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 - 2026-12-09
 
 - `AnimatorCharacterLook.SetOpacity` writes each material's own `_BaseColor` or `_Color`, with the alpha scaled by the opacity, into a per-material `MaterialPropertyBlock`. In 0.4.0 it wrote the first material's color into one block for the whole renderer, and every other material on that renderer showed that color.
 
