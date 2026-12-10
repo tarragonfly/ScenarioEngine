@@ -43,14 +43,35 @@ namespace ScenarioEngine
         [Tooltip(
             "Blend shape of the open mouth flattened to a line, such as MTH_Open_Flat. For a face whose Mouth Open Shape swaps " +
             "mouth drawings and shows no mouth at a partial weight. With it set, the open mouth blends between this shape and " +
-            "Mouth Open Shape by the loudness, and their weights add up to Open Mouth Weight. Empty blends Mouth Open Shape itself.")]
+            "Mouth Open Shape by the loudness, and their weights add up to Open Mouth Weight. Empty blends Mouth Open Shape itself, " +
+            "unless a Half Open Mouth Shape is set.")]
         private string _flatMouthShape;
+
+        [SerializeField]
+        [Tooltip(
+            "Blend shape that lowers the fully open mouth to half its height when both are at full weight, such as MTH_Open_Half. " +
+            "For a face whose Mouth Open Shape swaps mouth drawings. With it set, Mouth Open Shape stays at Open Mouth Weight " +
+            "while the mouth shows and this shape lowers it to the height the loudness asks for, no lower than half. " +
+            "Used in place of Flat Mouth Shape when both are set and Uses Half Open Mouth Shape is on.")]
+        private string _halfOpenMouthShape;
+
+        [SerializeField]
+        [Tooltip(
+            "Off leaves Half Open Mouth Shape at 0 and blends with Flat Mouth Shape, or with Mouth Open Shape alone when that is " +
+            "empty. Switch it in Play Mode to compare the two.")]
+        private bool _usesHalfOpenMouthShape = true;
 
         [SerializeField, Range(0f, 1f)]
         [Tooltip(
-            "With a Flat Mouth Shape: the lowest height the open mouth shows at, as a share of its full height. " +
-            "Below it the mouth is closed.")]
+            "With a Flat Mouth Shape or a Half Open Mouth Shape: the height, as a share of the full height, that the loudness " +
+            "has to reach before the open mouth shows. Below it the mouth is closed.")]
         private float _smallestOpenMouthHeight = 0.25f;
+
+        [SerializeField]
+        [Tooltip(
+            "Editor only: writes in the Game view whether the Half Open Mouth Shape, the Flat Mouth Shape or Mouth Open Shape alone " +
+            "sets the open mouth's height.")]
+        private bool _showsMouthShapeLabel;
 
         [Header("Blinking")]
         [SerializeField]
@@ -80,6 +101,7 @@ namespace ScenarioEngine
         private CharacterLook _look;
         private int _mouthOpenShapeIndex = -1;
         private int _flatMouthShapeIndex = -1;
+        private int _halfOpenMouthShapeIndex = -1;
         private bool _hasFoundShapes;
         private float _mouthOpenAmount;
         private bool _isBlinking;
@@ -87,9 +109,37 @@ namespace ScenarioEngine
         private float _blinkElapsedSeconds;
         private int _blinksLeft;
 
+        private bool UsesHalfOpenShape => _usesHalfOpenMouthShape && _halfOpenMouthShapeIndex >= 0;
+
+        private bool UsesFlatShape => !UsesHalfOpenShape && _flatMouthShapeIndex >= 0;
+
         private void OnValidate() => _hasFoundShapes = false;
 
         private void LateUpdate() => Advance(Time.deltaTime);
+
+#if UNITY_EDITOR
+        private void OnGUI()
+        {
+            if (!_showsMouthShapeLabel || !_hasFoundShapes || _mouthOpenShapeIndex < 0) return;
+
+            GUIStyle style = new GUIStyle(GUI.skin.box)
+            {
+                fontSize = Mathf.Max(14, Screen.height / 28),
+                alignment = TextAnchor.MiddleLeft,
+                normal = {textColor = Color.white},
+            };
+            GUIContent label = new GUIContent($"{name} lipsync: {MouthShapeLabelText()}");
+            Vector2 size = style.CalcSize(label);
+            GUI.Box(new Rect(16f, 16f, size.x + 24f, size.y + 12f), label, style);
+        }
+
+        private string MouthShapeLabelText()
+        {
+            if (UsesHalfOpenShape) return $"Half Open Shape ({_halfOpenMouthShape})";
+            if (UsesFlatShape) return $"Flat Shape ({_flatMouthShape})";
+            return $"Mouth Open Shape only ({_mouthOpenShape})";
+        }
+#endif
 
         internal void Advance(float deltaSeconds)
         {
@@ -127,11 +177,17 @@ namespace ScenarioEngine
                     problems.Add("Blend Shape Face's Open Mouth Loudness needs to be above its Closed Mouth Loudness.");
             }
 
-            if (string.IsNullOrEmpty(_flatMouthShape)) return;
+            CollectOpenMouthHeightShapeProblems(mesh, _flatMouthShape, "Flat Mouth Shape", problems);
+            CollectOpenMouthHeightShapeProblems(mesh, _halfOpenMouthShape, "Half Open Mouth Shape", problems);
+        }
+
+        private void CollectOpenMouthHeightShapeProblems(Mesh mesh, string shape, string fieldLabel, List<string> problems)
+        {
+            if (string.IsNullOrEmpty(shape)) return;
             if (string.IsNullOrEmpty(_mouthOpenShape))
-                problems.Add("Blend Shape Face has a Flat Mouth Shape and no Mouth Open Shape.");
-            if (mesh.GetBlendShapeIndex(_flatMouthShape) < 0)
-                problems.Add($"Blend Shape Face: mesh '{mesh.name}' has no blend shape '{_flatMouthShape}'.");
+                problems.Add($"Blend Shape Face has a {fieldLabel} and no Mouth Open Shape.");
+            if (mesh.GetBlendShapeIndex(shape) < 0)
+                problems.Add($"Blend Shape Face: mesh '{mesh.name}' has no blend shape '{shape}'.");
         }
 
         private void CollectBlinkProblems(Mesh mesh, List<string> problems)
@@ -152,6 +208,7 @@ namespace ScenarioEngine
             Mesh mesh = _faceRenderer.sharedMesh;
             _mouthOpenShapeIndex = string.IsNullOrEmpty(_mouthOpenShape) ? -1 : mesh.GetBlendShapeIndex(_mouthOpenShape);
             _flatMouthShapeIndex = string.IsNullOrEmpty(_flatMouthShape) ? -1 : mesh.GetBlendShapeIndex(_flatMouthShape);
+            _halfOpenMouthShapeIndex = string.IsNullOrEmpty(_halfOpenMouthShape) ? -1 : mesh.GetBlendShapeIndex(_halfOpenMouthShape);
             _blinkShapeIndices.Clear();
             foreach (string shape in _blinkShapes)
             {
@@ -178,16 +235,32 @@ namespace ScenarioEngine
             _mouthOpenAmount = _mouthSmoothingSeconds > 0f
                 ? Mathf.Lerp(_mouthOpenAmount, target, 1f - Mathf.Exp(-deltaSeconds / _mouthSmoothingSeconds))
                 : target;
+            SetMouthShapeWeights();
+        }
+
+        private void SetMouthShapeWeights()
+        {
+            bool isBelowSmallestHeight = (UsesHalfOpenShape || UsesFlatShape) && _mouthOpenAmount < _smallestOpenMouthHeight;
             float openWeight = _mouthOpenAmount * _openMouthWeight;
-            if (_flatMouthShapeIndex < 0)
+            float flatWeight = 0f;
+            float halfOpenWeight = 0f;
+            if (isBelowSmallestHeight)
             {
-                _faceRenderer.SetBlendShapeWeight(_mouthOpenShapeIndex, openWeight);
-                return;
+                openWeight = 0f;
+            }
+            else if (UsesHalfOpenShape && _mouthOpenAmount > 0f)
+            {
+                halfOpenWeight = Mathf.Clamp01(2f * (1f - _mouthOpenAmount)) * _openMouthWeight;
+                openWeight = _openMouthWeight;
+            }
+            else if (UsesFlatShape && _mouthOpenAmount > 0f)
+            {
+                flatWeight = _openMouthWeight - openWeight;
             }
 
-            bool showsOpenMouth = _mouthOpenAmount > 0f && _mouthOpenAmount >= _smallestOpenMouthHeight;
-            _faceRenderer.SetBlendShapeWeight(_mouthOpenShapeIndex, showsOpenMouth ? openWeight : 0f);
-            _faceRenderer.SetBlendShapeWeight(_flatMouthShapeIndex, showsOpenMouth ? _openMouthWeight - openWeight : 0f);
+            _faceRenderer.SetBlendShapeWeight(_mouthOpenShapeIndex, openWeight);
+            if (_flatMouthShapeIndex >= 0) _faceRenderer.SetBlendShapeWeight(_flatMouthShapeIndex, flatWeight);
+            if (_halfOpenMouthShapeIndex >= 0) _faceRenderer.SetBlendShapeWeight(_halfOpenMouthShapeIndex, halfOpenWeight);
         }
 
         private void AdvanceBlinking(float deltaSeconds)

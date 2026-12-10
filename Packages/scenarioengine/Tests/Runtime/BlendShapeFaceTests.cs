@@ -16,7 +16,7 @@ namespace ScenarioEngine.Tests
 {
     public sealed class BlendShapeFaceTests
     {
-        private static readonly string[] ShapeNames = { "MTH_Open", "MTH_Open_Flat", "EYE_Blink_L", "EYE_Blink_R" };
+        private static readonly string[] ShapeNames = { "MTH_Open", "MTH_Open_Flat", "MTH_Open_Half", "EYE_Blink_L", "EYE_Blink_R" };
 
         private readonly List<Object> _created = new List<Object>();
         private RecordingCharacterLook _look;
@@ -134,6 +134,94 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
+        public void Mouth_WithAHalfOpenMouthShape_KeepsTheOpenShapeFullAndLowersItWithTheHalfShape()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseHalfOpenMouthShape("MTH_Open_Half", smallestOpenMouthHeight: 0.25f);
+            _look.SetSpeaking(true);
+
+            _look.SetVoiceLoudness(0.11f);
+            _face.Advance(0.02f);
+            float halfLoudOpen = Weight("MTH_Open");
+            float halfLoudHalf = Weight("MTH_Open_Half");
+            _look.SetVoiceLoudness(0.155f);
+            _face.Advance(0.02f);
+            float threeQuartersLoudOpen = Weight("MTH_Open");
+            float threeQuartersLoudHalf = Weight("MTH_Open_Half");
+            _look.SetVoiceLoudness(0.3f);
+            _face.Advance(0.02f);
+
+            Assert.That(halfLoudOpen, Is.EqualTo(100f));
+            Assert.That(halfLoudHalf, Is.EqualTo(100f).Within(0.01f));
+            Assert.That(threeQuartersLoudOpen, Is.EqualTo(100f));
+            Assert.That(threeQuartersLoudHalf, Is.EqualTo(50f).Within(0.01f));
+            Assert.That(Weight("MTH_Open"), Is.EqualTo(100f));
+            Assert.That(Weight("MTH_Open_Half"), Is.Zero);
+        }
+
+        [Test]
+        public void Mouth_WithAHalfOpenMouthShape_ShowsHalfHeightFromTheSmallestOpenMouthHeightAndIsClosedBelowIt()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseHalfOpenMouthShape("MTH_Open_Half", smallestOpenMouthHeight: 0.25f);
+            _look.SetSpeaking(true);
+
+            _look.SetVoiceLoudness(0.047f);
+            _face.Advance(0.02f);
+            float quietOpen = Weight("MTH_Open");
+            float quietHalf = Weight("MTH_Open_Half");
+            _look.SetVoiceLoudness(0.074f);
+            _face.Advance(0.02f);
+            float lowOpen = Weight("MTH_Open");
+            float lowHalf = Weight("MTH_Open_Half");
+            _look.SetSpeaking(false);
+            _face.Advance(0.02f);
+
+            Assert.That(quietOpen, Is.Zero);
+            Assert.That(quietHalf, Is.Zero);
+            Assert.That(lowOpen, Is.EqualTo(100f));
+            Assert.That(lowHalf, Is.EqualTo(100f));
+            Assert.That(Weight("MTH_Open"), Is.Zero);
+            Assert.That(Weight("MTH_Open_Half"), Is.Zero);
+        }
+
+        [Test]
+        public void Mouth_WithAHalfOpenAndAFlatMouthShape_LeavesTheFlatShapeClosed()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseFlatMouthShape("MTH_Open_Flat", smallestOpenMouthHeight: 0.25f);
+            UseHalfOpenMouthShape("MTH_Open_Half", smallestOpenMouthHeight: 0.25f);
+            _look.SetSpeaking(true);
+            _look.SetVoiceLoudness(0.11f);
+
+            _face.Advance(0.02f);
+
+            Assert.That(Weight("MTH_Open"), Is.EqualTo(100f));
+            Assert.That(Weight("MTH_Open_Half"), Is.EqualTo(100f).Within(0.01f));
+            Assert.That(Weight("MTH_Open_Flat"), Is.Zero);
+        }
+
+        [Test]
+        public void Mouth_WhenTheHalfOpenShapeIsSwitchedOff_BlendsWithTheFlatShapeAndClearsTheHalfShape()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseFlatMouthShape("MTH_Open_Flat", smallestOpenMouthHeight: 0.25f);
+            UseHalfOpenMouthShape("MTH_Open_Half", smallestOpenMouthHeight: 0.25f);
+            _look.SetSpeaking(true);
+            _look.SetVoiceLoudness(0.11f);
+            _face.Advance(0.02f);
+            float halfShapeWhileOn = Weight("MTH_Open_Half");
+
+            Configure(face => face.FindProperty("_usesHalfOpenMouthShape").boolValue = false);
+            _face.Advance(0.02f);
+
+            Assert.That(halfShapeWhileOn, Is.EqualTo(100f).Within(0.01f));
+            Assert.That(Weight("MTH_Open"), Is.EqualTo(50f).Within(0.01f));
+            Assert.That(Weight("MTH_Open_Flat"), Is.EqualTo(50f).Within(0.01f));
+            Assert.That(Weight("MTH_Open_Half"), Is.Zero);
+        }
+
+        [Test]
         public void Blink_ClosesAndOpensTheEyesAfterTheTimeBetweenBlinks()
         {
             UseBlinking(doubleBlinkChance: 0f);
@@ -221,6 +309,25 @@ namespace ScenarioEngine.Tests
             Assert.That(problems, Has.Count.EqualTo(1));
             Assert.That(problems[0], Does.Contain("no Mouth Open Shape"));
         }
+
+        [Test]
+        public void CollectProblems_ReportsAHalfOpenMouthShapeTheMeshDoesNotHave()
+        {
+            UseMouth(smoothingSeconds: 0f);
+            UseHalfOpenMouthShape("MTH_Half", smallestOpenMouthHeight: 0.25f);
+            List<string> problems = new List<string>();
+
+            _face.CollectProblems(problems);
+
+            Assert.That(problems, Has.Count.EqualTo(1));
+            Assert.That(problems[0], Does.Contain("'MTH_Half'"));
+        }
+
+        private void UseHalfOpenMouthShape(string shape, float smallestOpenMouthHeight) => Configure(face =>
+        {
+            face.FindProperty("_halfOpenMouthShape").stringValue = shape;
+            face.FindProperty("_smallestOpenMouthHeight").floatValue = smallestOpenMouthHeight;
+        });
 
         private void UseFlatMouthShape(string shape, float smallestOpenMouthHeight) => Configure(face =>
         {
