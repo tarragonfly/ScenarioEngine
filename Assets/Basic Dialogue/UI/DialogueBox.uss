@@ -25,15 +25,17 @@
 }
 
 .dialogue-box__choices {
-    flex-direction: column;
-    margin-top: 12px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 12px -6px 0 -6px;
 }
 
 .dialogue-box__choice {
+    flex-grow: 1;
+    min-width: 240px;
     font-size: 18px;
-    margin: 4px 0;
+    margin: 4px 6px;
     padding: 6px 12px;
-    -unity-text-align: middle-left;
 }
 
 .dialogue-box__name-entry {

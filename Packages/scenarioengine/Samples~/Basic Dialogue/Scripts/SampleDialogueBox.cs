@@ -66,7 +66,7 @@ namespace ScenarioEngine.Samples.BasicDialogue
 
         private async UniTask ShowLineAsync(CharacterProfile speaker, string speakerName, string line, CancellationToken ct)
         {
-            _speaker.text = speakerName ?? string.Empty;
+            SetSpeakerName(speakerName);
             _speaker.style.color = speaker != null && speaker.SpeakerStyle == SpeakerStyle.Colored ? speaker.SpeakerColor : Color.white;
             _line.text = line ?? string.Empty;
             ShowOnly(_continue);
@@ -104,7 +104,7 @@ namespace ScenarioEngine.Samples.BasicDialogue
 
         private async UniTask<string> AskForNameAsync(string defaultText, CancellationToken ct)
         {
-            _speaker.text = string.Empty;
+            SetSpeakerName(string.Empty);
             _line.text = "What's your name?";
             _nameField.value = defaultText;
             ShowOnly(_nameEntry);
@@ -122,6 +122,12 @@ namespace ScenarioEngine.Samples.BasicDialogue
         {
             string typedName = _nameField.value.Trim();
             if (typedName.Length > 0) _nameConfirmed?.TrySetResult(typedName);
+        }
+
+        private void SetSpeakerName(string speakerName)
+        {
+            _speaker.text = speakerName ?? string.Empty;
+            _speaker.style.display = _speaker.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void HideControls() => ShowOnly(null);

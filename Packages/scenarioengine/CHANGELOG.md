@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The Basic Dialogue sample's choice buttons sit in a row that wraps when they don't fit. In 0.5.0 they were stacked, and with two choices the dialogue box covered the bottom of a character in the Right slot. Each button is at least 240px wide, and in the sample's 1280px-wide panel five or more choices take a second row.
+- The sample's speaker label is hidden while it has no text. In 0.5.0 the name entry and a line with no speaker name had an empty row above the text.
+
 ## 0.5.0 - 2026-12-09
 
 - `BlendShapeFace` has a Flat Mouth Shape field. It names a blend shape of the open mouth flattened to a line, for a face whose Mouth Open Shape swaps mouth drawings and shows no mouth at a partial weight.
