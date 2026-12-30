@@ -2,13 +2,16 @@
   "dependencies": {
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.tarragonfly.analyzers": "https://github.com/tarragonfly/com.tarragonfly.analyzers.git?path=Packages/com.tarragonfly.analyzers#main",
-    "com.unity.ide.rider": "3.1.1",
+    "com.unity.ide.rider": "3.1.2",
     "com.unity.pipeline": "1.0.1",
-    "com.unity.test-framework": "1.8.0",
-    "com.unity.ui.test-framework": "6.6.0",
+    "com.unity.test-framework": "1.9.0",
+    "com.unity.ui.test-framework": "6.7.0",
     "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.imageconversion": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.localizationruntime": "1.0.0",
+    "com.unity.modules.smartstrings": "1.0.0",
+    "com.unity.modules.spritemask": "1.0.0",
     "com.unity.modules.ui": "1.0.0"
   },
   "testables": [
