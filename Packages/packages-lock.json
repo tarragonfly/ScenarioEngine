@@ -12,7 +12,7 @@
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "bbd3067e6eeb1302282da9f5f009a0cc2c604f56"
+      "hash": "e05f9ed23e74205ec2f4e860016e5467be5d6e3c"
     },
     "com.unity.ext.nunit": {
       "version": "2.1.1",
