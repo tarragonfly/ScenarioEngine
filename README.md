@@ -278,6 +278,48 @@ A save from a newer game version loads in an older game when the older game's ve
 
 A save from a newer Scenario Engine release loads the same way against `OldestEngineVersionThatLoads`, and `TryReadJson` ignores fields this release doesn't know. Saves from 0.2.0 and earlier have no `EngineVersion` and are rejected.
 
+## Working in a team
+
+| File | Commit | Notes |
+|---|---|---|
+| Scenario database | Yes | Holds the database identity and the rename log that saves depend on. Commit it together with a scenario rename. |
+| `ProjectSettings/ScenarioEngineSettings.asset` | Yes | Configuration window settings |
+| `ProjectSettings/ScenarioTextIdAllocations.json` | Yes | Reserves the numeric stable IDs. Commit it with the scenarios that use them. In a merge conflict, keep every GUID from both sides, with the higher number when both have it. |
+| `ProjectSettings/ScenarioRenameRecovery.json` | No | Exists while a rename is interrupted. Validation reports `SCN-RENAME-RECOVERY` and doesn't update the database. Run **Tools > Scenario Engine > Recover Interrupted Rename** before you commit. |
+| `UserSettings/ScenarioEngine/Recovery` | No | Per-user recovery copies of unsaved text. Unity's standard `.gitignore` covers `UserSettings/`. |
+
+Add these lines to `.gitignore`. The `~` patterns match temporary and backup files that an interrupted write can leave next to its target.
+
+```
+/ProjectSettings/ScenarioRenameRecovery.json
+*.tmp~
+*.tmp~.bak~
+```
+
+- The voice library, the characters asset and the blackboard preset are one asset each for the whole team. Two people editing one of them at the same time get a merge conflict in a YAML file.
+- Play Mode Validation is saved in `ProjectSettings/ScenarioEngineSettings.asset` and applies to the whole team. With Block on errors, a validation error in any scenario blocks Play Mode for everyone who has that error in their checkout.
+
+### Validation in CI
+
+Without an open Editor, validation runs only in Unity's batch mode. Run it from the project folder, with the project closed in the Editor and without `-quit`:
+
+```
+Unity -batchmode -projectPath . -executeMethod ScenarioEngine.Editor.ScenarioBuildValidator.ValidateFromCommandLine -logFile -
+```
+
+It exits with 0 when validation reports no errors, and with 1 when it reports errors or throws. The report goes to `Logs/scenario-diagnostics.json`, or to the path after `-scenarioDiagnostics`. The run repairs duplicated stable IDs and updates the database, and a stale committed database passes. To fail on one, run `git diff --exit-code -- Assets/Scenarios ProjectSettings/ScenarioTextIdAllocations.json` after it (default paths).
+
+### Merging the scenario database
+
+1. In the database's YAML, take either side for `_soScenarios`, `_textScenarios`, `_scenarioAssetGuids`, `InferredVariables` and `Characters`. Validation regenerates them.
+2. Keep the `Voices` value that points to your voice library. Validation doesn't set it.
+3. Keep the `_databaseIdentity` of your released builds. Restore rejects every save made with another value. Don't resolve the conflict by recreating the asset, which gets a new identity.
+4. Merge `_renamedScenarios` by hand. A save stores how many entries it has seen and a digest of them in order, and restore rejects the save when those entries differ.
+   - Put the entries of released builds first, in their released order, then the other branch's new entries in their order. Two released builds with different entries at the same position can't both keep their saves.
+   - Add a rename that both sides have only once.
+   - If both branches renamed the same scenario, keep one new ID and only its entry, and point the other branch's references at it.
+5. Run **Tools > Scenario Engine > Validate All Scenarios**. Fix any errors and run it again: the database is updated only when validation passes.
+
 ## Sample
 
 **Basic Dialogue** imports from the Package Manager window, under Samples. It has one scene with a UI Toolkit dialogue box, choices and a name field, a stage with one placeholder character whose Pose IDs `Idle` and `Happy` map to sprite tints, the text scenario `BasicDialogue.scn`, the asset scenarios `SampleStart` and `SampleEnding`, and `CommandTintBackground`, a command that reaches a scene service through `SampleCommandPreparer`.
