@@ -15,15 +15,15 @@ namespace ScenarioEngine
             NestSavedScenario,
         }
 
+        private const int GoTosPerFrameWithoutPlayerWait = 50;
+
         private async UniTask RunScenarioChainAsync(IScenario initial, CancellationToken ct,
             Queue<ScenarioFrame> restorePath = null, int initialStartIndex = 0)
         {
-            HashSet<string> visitedIds = new HashSet<string>();
             IScenario current = initial;
             while (current != null)
             {
                 if (_activeResult != null) _activeResult.LastScenarioId = current.ScenarioId;
-                visitedIds.Add(current.ScenarioId);
                 _currentStack.Clear();
                 _currentScenarioInstances.Clear();
                 try
@@ -44,14 +44,15 @@ namespace ScenarioEngine
                     break;
                 }
 
-                current = TakePendingGoToScenario(current, initial, visitedIds);
+                current = TakePendingGoToScenario(current, initial);
                 if (current == null) return;
+                if (_goTosSincePlayerWait % GoTosPerFrameWithoutPlayerWait == 0) await UniTask.Yield(ct);
             }
         }
 
-        private IScenario TakePendingGoToScenario(IScenario current, IScenario initial, HashSet<string> visitedIds)
+        private IScenario TakePendingGoToScenario(IScenario current, IScenario initial)
         {
-            if (IsPreviewSetup)
+            if (IsPreviewSetup && !CanSetupReturnToSelection(_pendingGoToScenarioId))
             {
                 BlockPreviewSetup(current.ScenarioId, _lastCommandIndex,
                     $"Setup redirects to '{_pendingGoToScenarioId}' and leaves the root selection unreachable. Use Start Clean or select a command on that route.");
@@ -59,20 +60,16 @@ namespace ScenarioEngine
             }
 
             string nextId = _pendingGoToScenarioId;
+            string sourceId = _pendingGoToSourceId ?? current.ScenarioId;
             _pendingGoToScenarioId = null;
-            _flowTransitionCount++;
-            if (_flowTransitionCount > MaxFlowTransitionsPerRun)
+            _goTosSincePlayerWait++;
+            if (_goTosSincePlayerWait > MaxGoTosBetweenPlayerWaits)
             {
-                ReportFailure(current.ScenarioId, _lastCommandIndex, null, ExecutionModeForGoToFailure(),
-                    $"Flow transition safety limit of {MaxFlowTransitionsPerRun} was exceeded.");
+                ReportFailure(sourceId, _lastCommandIndex, null, ExecutionModeForGoToFailure(),
+                    $"Scenario '{sourceId}' goes to '{nextId}' after {MaxGoTosBetweenPlayerWaits} go-tos without waiting for the player, the limit set in Max Go Tos Between Player Waits on the Scenario Runner. A loop needs a dialogue line, a choice or a text input.");
                 return null;
             }
-            if (visitedIds.Contains(nextId))
-            {
-                ReportFailure(current.ScenarioId, _lastCommandIndex, null, "flow-control",
-                    $"Circular GoTo detected: scenario '{nextId}' was already visited in this chain.");
-                return null;
-            }
+            if (IsRootScenarioOutsideDatabase(nextId)) return _rootScenario;
 
             IScenario next = Database.GetScenario(nextId);
             if (next == null)
@@ -83,8 +80,50 @@ namespace ScenarioEngine
             return next;
         }
 
+        internal bool IsRootScenarioOutsideDatabase(string scenarioId) =>
+            _rootScenario != null && !string.IsNullOrEmpty(scenarioId) &&
+            string.Equals(scenarioId, _rootScenario.ScenarioId, StringComparison.Ordinal) &&
+            (Database == null || !Database.Contains(_rootScenario));
+
+        private bool CanSetupReturnToSelection(string targetId)
+        {
+            for (int commandIndex = 0; commandIndex < _runOptions.StartCommandIndex; commandIndex++)
+                if (AlwaysLeavesItsScenario(_rootScenario.Commands[commandIndex])) return false;
+            return LeadsToRootScenario(targetId);
+        }
+
+        private static bool AlwaysLeavesItsScenario(CommandBase command) =>
+            command is CommandGoToScenario or CommandGoToTextScenario or CommandGoToBranch or CommandGoToTextBranch
+                or CommandChoice { NestsTarget: false };
+
+        private bool LeadsToRootScenario(string scenarioId)
+        {
+            if (_scenariosLeadingToRoot.Contains(scenarioId)) return true;
+            HashSet<string> visitedIds = new HashSet<string>(StringComparer.Ordinal);
+            Queue<string> pendingIds = new Queue<string>();
+            pendingIds.Enqueue(scenarioId);
+            while (pendingIds.Count > 0)
+            {
+                string id = pendingIds.Dequeue();
+                if (string.Equals(id, _rootScenario.ScenarioId, StringComparison.Ordinal))
+                {
+                    _scenariosLeadingToRoot.Add(scenarioId);
+                    return true;
+                }
+
+                if (string.IsNullOrEmpty(id) || !visitedIds.Add(id)) continue;
+                IScenario scenario = GetCatalogScenario(id);
+                if (scenario == null) continue;
+                foreach (ScenarioReferenceUsage reference in ScenarioSemanticAnalyzer.AnalyzeCommands(scenario.Commands).References)
+                    pendingIds.Enqueue(reference.TargetId);
+            }
+
+            return false;
+        }
+
         private string ExecutionModeForGoToFailure()
         {
+            if (IsPreviewSetup) return "preview-setup";
             if (IsRestoring) return "restore";
             if (IsFastForwarding) return "fast-forward";
             return "normal";
@@ -240,7 +279,7 @@ namespace ScenarioEngine
 
         private bool TryEndSetupReplayAtSelection(IScenario scenario, int commandIndex)
         {
-            if (!IsPreviewSetup || !ReferenceEquals(scenario, _previewRootScenario) || commandIndex != _runOptions.StartCommandIndex)
+            if (!IsPreviewSetup || !ReferenceEquals(scenario, _rootScenario) || commandIndex != _runOptions.StartCommandIndex)
                 return true;
 
             if (_usedPreviewDecisions.Count != _runOptions.PreviewDecisions.Count)

@@ -49,7 +49,7 @@ namespace ScenarioEngine
         private async UniTask ExecutePreviewSetupChoiceAsync(IScenario scenario, int commandIndex, CommandChoice choice,
             CancellationToken ct)
         {
-            string rootRevision = _runOptions.SourceRevisionHash ?? GetPreviewRevision(_previewRootScenario);
+            string rootRevision = _runOptions.SourceRevisionHash ?? GetPreviewRevision(_rootScenario);
             ScenarioPreviewDecision location = CaptureSetupChoiceLocation(scenario, commandIndex, rootRevision);
             List<ResolvedChoice> choices = choice.ResolveChoices(this);
             if (choice.HasError) return;
@@ -120,7 +120,7 @@ namespace ScenarioEngine
             }
             return new ScenarioPreviewDecision
             {
-                RootScenarioId = _previewRootScenario.ScenarioId,
+                RootScenarioId = _rootScenario.ScenarioId,
                 RootRevisionHash = rootRevision,
                 ScenarioId = scenario.ScenarioId,
                 SourceRevisionHash = GetPreviewRevision(scenario),
@@ -205,7 +205,7 @@ namespace ScenarioEngine
 
         private string GetPreviewRevision(IScenario scenario)
         {
-            if (ReferenceEquals(scenario, _previewRootScenario) && !string.IsNullOrEmpty(_runOptions.SourceRevisionHash))
+            if (ReferenceEquals(scenario, _rootScenario) && !string.IsNullOrEmpty(_runOptions.SourceRevisionHash))
                 return _runOptions.SourceRevisionHash;
             return ScenarioContentHash.CalculateForCommands(scenario.ScenarioId, scenario.Commands);
         }

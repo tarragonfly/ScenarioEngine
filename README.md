@@ -109,6 +109,29 @@ Add `targettype:SoScenario` to `@choice`, `@branch` and `@nestbranch` when the t
 
 Dialogue lines, choice labels, choice reasons and character display names show `{expression}` values, such as `{PlayerName}` or `{Price - Gold}`. `{{` and `}}` are literal braces. Variables are declared with their type and default value in the blackboard preset; a variable that only scenarios set gets its type from those writes.
 
+### Loops
+
+`@goto`, `@branch` and `@choice` can jump back to a scenario the run already played. The run keeps its variables and stage on every pass, and a save from any pass restores. A question menu is two scenarios that jump to each other, with `Goodbye` as the exit:
+
+`Questions.scn`:
+
+```
+GUIDE: What do you want to know?
+@choice label:"Where are we?" target:AboutThePlace
+@choice label:"Nothing else" target:Goodbye
+```
+
+`AboutThePlace.scn`:
+
+```
+GUIDE: This is the harbor.
+@goto Questions
+```
+
+- A cycle that contains a nest (`@nest`, `@nestbranch`, `@choice` with `nest:true`, or an asset scenario's nest and play-text commands) is the validation error `SCN-CYCLE`. A scenario that nests itself is one, and so is a nested scenario that jumps back to its caller with `@goto`. End a nested scenario without a jump to return to its caller.
+- Max Go Tos Between Player Waits on the `ScenarioRunner` (default 10000) limits how many jumps a run takes in a row without waiting for the player. One more jump fails the run with a message that names the scenario and the limit. Every 50 jumps without a wait, the run continues in the next frame. `StopScenario` ends such a loop before it reaches the limit.
+- The count restarts at zero when the player answers a dialogue line, a choice or a text input. A choice or text input the player answers during fast-forward restarts it too. A line that is skipped or fast-forwarded doesn't, and neither does a callback that completes without waiting, Logic Preview setup, `@delay` or a wait inside a game command.
+
 ### Syntax highlighting in VS Code and Rider
 
 The package has a TextMate grammar for `.scn` files in `Packages/scenarioengine/SyntaxHighlighting~/scn`. The folder is a VS Code extension, and Rider loads it as a TextMate bundle. In a project that installs the package by git URL, it is at `Library/PackageCache/scenarioengine@<hash>/SyntaxHighlighting~/scn`. Unity doesn't import folders that end in `~`, and the Project window doesn't list it.
@@ -295,6 +318,8 @@ A save from a newer game version loads in an older game when the older game's ve
 - the next save keeps the newer game version and its `OldestGameVersionThatLoads` until the runner's blackboard is cleared, for example with `ResetBlackboard` for a new game.
 
 A save from a newer Scenario Engine release loads the same way against `OldestEngineVersionThatLoads`, and `TryReadJson` ignores fields this release doesn't know. Saves from 0.2.0 and earlier have no `EngineVersion` and are rejected.
+
+`SequencerState.DecisionHistory` and `ScenarioRunner.DecisionHistory` hold the latest pick of each choice command, the newest pick last. `VisitOrdinal` is the number of earlier picks at the same command. Subscribe to `ScenarioRunner.OnDecisionRecorded`, which fires for every pick, to record the whole sequence. The history doesn't say which options of a menu the player already picked on earlier passes. For that, set a variable on the option, such as `set:"AskedAboutThePlace=true"`.
 
 ## Working in a team
 

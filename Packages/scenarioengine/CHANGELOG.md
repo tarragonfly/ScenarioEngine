@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `@goto`, `@branch` and `@choice` can jump back to a scenario the run already played, and so can their asset scenario commands. In 0.5.0 such a run failed with "Circular GoTo detected". The README has an example under Loops.
+  - Validation reports `SCN-CYCLE` only for a cycle that contains a nest command, a `@choice` with `nest:true` or a play-text command. The message lists the cycle and names the nest link.
+  - Breaking: `ScenarioRunner.MaxFlowTransitionsPerRun` is now `MaxGoTosBetweenPlayerWaits`, and `DefaultMaxFlowTransitionsPerRun` is now `DefaultMaxGoTosBetweenPlayerWaits`. The Inspector field is Max Go Tos Between Player Waits. Scenes and prefabs keep their saved value, and the default is still 10000.
+  - The limit counts the go-to, branch and choice jumps since the player last answered a dialogue line, a choice or a text input. In 0.5.0 it counted every jump of the run. Skipped and fast-forwarded lines, and callbacks that complete without waiting, don't restart the count.
+  - A run that takes 50 of these jumps without waiting for the player continues in the next frame, and again after every 50 more.
+  - Logic Preview setup follows a jump that can lead back to the selected step's scenario, up to the same limit. It is still blocked at a jump that can't, and when a `@goto`, a `@branch` or a jumping choice comes before the selected step in the same scenario.
+  - A Logic Preview of unsaved edits plays the unsaved edits again when a loop comes back to them.
+- `DecisionHistory` holds only the latest pick of each choice command, the newest pick last, and saves no longer grow with every pass through a loop. `VisitOrdinal` is still the number of earlier picks at that command, and `OnDecisionRecorded` still fires for every pick. Restore trims a longer history from a 0.5.0 save, and leaves out picks of a deleted scenario whose ID a later rename took.
 - The Basic Dialogue sample's choice buttons sit in a row that wraps when they don't fit. In 0.5.0 they were stacked, and with two choices the dialogue box covered the bottom of a character in the Right slot. Each button is at least 240px wide, and in the sample's 1280px-wide panel five or more choices take a second row.
 - The sample's speaker label is hidden while it has no text. In 0.5.0 the name entry and a line with no speaker name had an empty row above the text.
 - The Scenario Editor keeps an unsaved text scenario's saved text and its recovery copy across a script reload. In 0.5.0 the reload cleared both: the next Save reported the file as edited outside Unity, edits made after the reload weren't written to the recovery copy, and Save left the copy in place.

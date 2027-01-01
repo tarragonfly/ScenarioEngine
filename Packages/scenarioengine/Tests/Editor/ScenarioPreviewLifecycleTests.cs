@@ -96,6 +96,36 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(InferredVariable.FindType(inferred, "PreviewOnlyScore"), Is.EqualTo(VariableType.Float));
         }
 
+        [TestCase("@goto {0}")]
+        [TestCase("@branch if:\"true\" true:{0} false:{0}")]
+        [TestCase("@choice label:Again target:{0}")]
+        public void WorkingPreview_AcceptsAScenarioThatGoesBackToItself(string line)
+        {
+            ScenarioDatabase database = AssetDatabase.LoadAssetAtPath<ScenarioDatabase>(ScenarioEngineSettings.instance.ScenarioDatabasePath);
+            const string id = "UnsavedLoop";
+            TextScenario loop = new TextScenario(id, new List<CommandBase>(
+                ScenarioTextParser.ParseDocument(string.Format(line, id), id).Commands));
+
+            Assert.That(ScenarioPreviewSceneGenerator.ValidateWorkingScenario(loop, database, out string error, out _), Is.True, error);
+        }
+
+        [TestCase("goto", false)]
+        [TestCase("nest", true)]
+        public void WorkingValidation_ReportsACycleThroughASavedScenarioOnlyWithANestEdge(string savedEdgeKind, bool reported)
+        {
+            ScenarioProjectInputs inputs = new ScenarioProjectInputs();
+            inputs.KnownIds.Add("Topic", ScenarioSourceKind.TextScenario);
+            List<ScenarioReference> references = new List<ScenarioReference>
+            {
+                new ScenarioReference { SourceId = "Topic", TargetId = "Hub", EdgeKind = savedEdgeKind },
+            };
+            ScenarioWorkingBufferValidation validation = ScenarioProjectValidator.ValidateWorkingBuffer("Hub", "Hub.scn",
+                new CommandBase[] { new CommandGoToTextScenario { TargetTextScenarioId = "Topic" } }, null, inputs, references);
+
+            Assert.That(validation.HasErrors, Is.EqualTo(reported));
+            Assert.That(validation.OverlayGraphDiagnostics.Exists(item => item.Code == "SCN-CYCLE"), Is.EqualTo(reported));
+        }
+
         [Test]
         public void WorkingValidation_IncludesCyclesInReachableDependencies()
         {

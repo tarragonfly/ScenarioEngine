@@ -244,7 +244,10 @@ public class CommandChoice : CommandBase
         scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Active);
         try
         {
-            selectedIndex = await scenarioRunner.OnChoiceRequested.Invoke(visibleChoices, ct);
+            UniTask<int> pick = scenarioRunner.OnChoiceRequested.Invoke(visibleChoices, ct);
+            bool waitsForPlayer = !pick.Status.IsCompleted();
+            selectedIndex = await pick;
+            if (waitsForPlayer) scenarioRunner.RestartGoToCountAfterPlayerWait();
         }
         finally
         {

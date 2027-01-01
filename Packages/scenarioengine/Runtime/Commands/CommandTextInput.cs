@@ -29,7 +29,10 @@ namespace ScenarioEngine
             {
                 if (scenarioRunner.OnTextInputRequested != null)
                 {
-                    typedText = await scenarioRunner.OnTextInputRequested.Invoke(DefaultText ?? string.Empty, ct);
+                    UniTask<string> answer = scenarioRunner.OnTextInputRequested.Invoke(DefaultText ?? string.Empty, ct);
+                    bool waitsForPlayer = !answer.Status.IsCompleted();
+                    typedText = await answer;
+                    if (waitsForPlayer) scenarioRunner.RestartGoToCountAfterPlayerWait();
                     if (HasError) return;
                     if (typedText == null)
                     {

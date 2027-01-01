@@ -47,7 +47,10 @@ namespace ScenarioEngine.Editor.Tests
                 Assert.That(codes, Does.Contain("SCN-VAR-TYPE-CONFLICT"));
                 Assert.That(codes, Does.Contain("SCN-TARGET"));
                 Assert.That(codes, Does.Contain("SCN-OLD-EXTENSION"));
-                Assert.That(codes.Count(code => code == "SCN-CYCLE"), Is.EqualTo(2));
+                string[] cycles = result.Diagnostics.Where(item => item.Code == "SCN-CYCLE").Select(item => item.Message).ToArray();
+                Assert.That(cycles, Has.Length.EqualTo(2));
+                Assert.That(cycles, Has.Some.Contains("FixCycleA -> FixCycleB -> FixCycleA"));
+                Assert.That(cycles, Has.Some.Contains("FixSelf -> FixSelf"));
                 Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
                 return true;
             });

@@ -211,6 +211,8 @@ namespace ScenarioEngine
         public int SelectedIndex;
         public string TargetScenarioId;
 
+        [NonSerialized] internal bool SavedScenarioReplaced;
+
         public ScenarioDecision Clone()
         {
             return (ScenarioDecision)MemberwiseClone();

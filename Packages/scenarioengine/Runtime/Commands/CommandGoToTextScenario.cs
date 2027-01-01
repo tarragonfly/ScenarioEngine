@@ -16,12 +16,11 @@ namespace ScenarioEngine
 
         public override UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
         {
-            if (scenarioRunner.Database == null ||
-                scenarioRunner.Database.GetTextScenario(TargetTextScenarioId, this) == null ||
-                !scenarioRunner.RequestGoToScenario(TargetTextScenarioId, this))
-            {
+            bool targetExists = scenarioRunner.IsRootScenarioOutsideDatabase(TargetTextScenarioId) ||
+                                scenarioRunner.Database != null &&
+                                scenarioRunner.Database.GetTextScenario(TargetTextScenarioId, this) != null;
+            if (!targetExists || !scenarioRunner.RequestGoToScenario(TargetTextScenarioId, this))
                 Fail($"target scenario '{TargetTextScenarioId}' was not found.");
-            }
             return UniTask.CompletedTask;
         }
 

@@ -235,7 +235,7 @@ namespace ScenarioEngine.Editor
 
             CopyKnownIds(result);
             ReportMissingTargets(result.References, result.Diagnostics, result.Inputs.ContainsTarget);
-            ValidateCycles(result, result.References);
+            ValidateNesting(result, result.References);
             ScenarioVariableCatalog.Validate(result, variables, settings.CharactersAssetPath, cast.DisplayNamePlaceholders);
             if (cache == null) ScenarioBuildValidator.ValidateProjectBindings(result);
             result.SortDiagnostics();
@@ -315,7 +315,7 @@ namespace ScenarioEngine.Editor
             }
             overlay.RemoveAll(reference => !reachableIds.Contains(reference.SourceId));
             ScenarioValidationResult graphValidation = new ScenarioValidationResult();
-            ValidateCycles(graphValidation, overlay);
+            ValidateNesting(graphValidation, overlay);
             validation.OverlayGraphDiagnostics.AddRange(graphValidation.Diagnostics);
         }
 
@@ -967,13 +967,7 @@ namespace ScenarioEngine.Editor
             });
         }
 
-        /// <summary>
-        /// Reports the cycles reachable in the reference graph. The walk colors every node
-        /// so each edge is crossed once and every strongly connected component reports at
-        /// least one concrete cycle. Enumerating every distinct cycle path instead is
-        /// exponential in graph density and froze the editor on a production-sized scenario set.
-        /// </summary>
-        internal static void ValidateCycles(ScenarioValidationResult result, List<ScenarioReference> references)
+        internal static void ValidateNesting(ScenarioValidationResult result, List<ScenarioReference> references)
         {
             Dictionary<string, List<ScenarioReference>> edges = new Dictionary<string, List<ScenarioReference>>(StringComparer.Ordinal);
             for (int i = 0; i < references.Count; i++)
@@ -988,67 +982,38 @@ namespace ScenarioEngine.Editor
                 targets.Add(reference);
             }
 
-            ScenarioCycleWalk walk = new ScenarioCycleWalk(edges, result);
-            foreach (string id in edges.Keys)
-            {
-                if (walk.Finished.Contains(id)) continue;
-                ValidateCycleDepth(walk, id, 0);
-            }
+            foreach (ScenarioNestCycle cycle in new ScenarioNestCycleSearch(edges).FindCycles())
+                Add(result, "SCN-CYCLE", $"Scenario cycle detected: {cycle.Path}. '{cycle.NestingId}' nests '{cycle.NestedId}', and only go-to, branch and choice jumps can form a cycle.");
+
+            ScenarioNestingDepthWalk walk = new ScenarioNestingDepthWalk(edges, result);
+            foreach (string id in edges.Keys) ValidateNestingDepth(walk, id, 0);
         }
 
-        /// <summary>
-        /// Shared state of one depth-first walk over the scenario reference graph:
-        /// the outgoing edges, the ids on the current path, finished ids, and the
-        /// cycles already reported.
-        /// </summary>
-        private sealed class ScenarioCycleWalk
+        private sealed class ScenarioNestingDepthWalk
         {
             public readonly Dictionary<string, List<ScenarioReference>> Edges;
-            public readonly List<string> Path = new List<string>();
-            public readonly HashSet<string> OnPath = new HashSet<string>(StringComparer.Ordinal);
-            public readonly HashSet<string> Finished = new HashSet<string>(StringComparer.Ordinal);
-            public readonly HashSet<string> ReportedCycles = new HashSet<string>(StringComparer.Ordinal);
+            public readonly HashSet<string> Visited = new HashSet<string>(StringComparer.Ordinal);
             public readonly ScenarioValidationResult Result;
 
-            public ScenarioCycleWalk(Dictionary<string, List<ScenarioReference>> edges, ScenarioValidationResult result)
+            public ScenarioNestingDepthWalk(Dictionary<string, List<ScenarioReference>> edges, ScenarioValidationResult result)
             {
                 Edges = edges;
                 Result = result;
             }
         }
 
-        private static void ValidateCycleDepth(ScenarioCycleWalk walk, string id, int nestedDepth)
+        private static void ValidateNestingDepth(ScenarioNestingDepthWalk walk, string id, int nestedDepth)
         {
-            if (walk.OnPath.Contains(id))
+            if (!walk.Visited.Add(id) || !walk.Edges.TryGetValue(id, out List<ScenarioReference> targets)) return;
+            foreach (ScenarioReference target in targets)
             {
-                int cycleStart = walk.Path.IndexOf(id);
-                string cycle = string.Join(" -> ", walk.Path.GetRange(cycleStart, walk.Path.Count - cycleStart)) + " -> " + id;
-                if (walk.ReportedCycles.Add(cycle)) Add(walk.Result, "SCN-CYCLE", $"Scenario cycle detected: {cycle}.");
-                return;
+                int depth = target.EdgeKind == "nest" ? nestedDepth + 1 : nestedDepth;
+                if (depth > ScenarioRunner.MaxNestingDepth)
+                    Add(walk.Result, "SCN-NESTING-DEPTH", $"Nesting exceeds {ScenarioRunner.MaxNestingDepth} levels.",
+                        target.Location.AssetPath, target.Location.Line, target.Location.CommandIndex);
+                else
+                    ValidateNestingDepth(walk, target.TargetId, depth);
             }
-
-            // A finished node is already part of every cycle report its component can give.
-            if (walk.Finished.Contains(id)) return;
-
-            walk.Path.Add(id);
-            walk.OnPath.Add(id);
-            if (walk.Edges.TryGetValue(id, out List<ScenarioReference> targets))
-            {
-                for (int i = 0; i < targets.Count; i++)
-                {
-                    ScenarioReference target = targets[i];
-                    int depth = target.EdgeKind == "nest" ? nestedDepth + 1 : nestedDepth;
-                    if (depth > ScenarioRunner.MaxNestingDepth)
-                        Add(walk.Result, "SCN-NESTING-DEPTH", $"Nesting exceeds {ScenarioRunner.MaxNestingDepth} levels.",
-                            target.Location.AssetPath, target.Location.Line, target.Location.CommandIndex);
-                    else
-                        ValidateCycleDepth(walk, target.TargetId, depth);
-                }
-            }
-
-            walk.Path.RemoveAt(walk.Path.Count - 1);
-            walk.OnPath.Remove(id);
-            walk.Finished.Add(id);
         }
 
         private static int[] ReadSerializedCommandLines(string path, int commandCount)

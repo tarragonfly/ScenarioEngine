@@ -78,7 +78,12 @@ namespace ScenarioEngine
             foreach (ScenarioDecision decision in _state.DecisionHistory ?? new List<ScenarioDecision>())
             {
                 if (decision == null) continue;
-                if (decision.ScenarioId == oldId) decision.ScenarioId = newId;
+                if (decision.ScenarioId == oldId)
+                {
+                    decision.ScenarioId = newId;
+                    decision.SavedScenarioReplaced = false;
+                }
+
                 if (decision.TargetScenarioId == oldId) decision.TargetScenarioId = newId;
             }
         }

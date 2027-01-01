@@ -65,6 +65,14 @@ public class ScenarioDatabase : ScriptableObject
     public VariableType? GetInferredVariableType(string key) => InferredVariable.FindType(InferredVariables, key);
     private readonly Dictionary<string, string> _parsedTextSourceHashes = new();
 
+    internal bool Contains(IScenario scenario) => scenario switch
+    {
+        SoScenario asset => SoScenarios.TryGetValue(asset.ScenarioId, out SoScenario listedAsset) && listedAsset == asset,
+        TextScenario text => text.SourceAsset != null && TextScenarios.TryGetValue(text.ScenarioId, out TextAsset listedText) &&
+                             listedText == text.SourceAsset,
+        _ => false,
+    };
+
     public IScenario GetScenario(string id)
     {
         if (SoScenarios.ContainsKey(id)) return GetSoScenario(id);

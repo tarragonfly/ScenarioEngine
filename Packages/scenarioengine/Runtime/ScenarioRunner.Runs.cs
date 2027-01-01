@@ -65,7 +65,7 @@ namespace ScenarioEngine
                 return PublishResult(CreateResult(ScenarioRunStatus.Cancelled, scenario.ScenarioId, -1, "queued", "Request was cancelled before it started."));
 
             ResetState(options, scenario.ScenarioId, callerToken);
-            _previewRootScenario = scenario;
+            _rootScenario = scenario;
             IsPreviewSetup = options?.PreviewStartMode == ScenarioPreviewStartMode.ReplaySetupToSelection;
             ScenarioRunResult result;
             try
@@ -258,7 +258,7 @@ namespace ScenarioEngine
             foreach (ScenarioDecision decision in state.DecisionHistory ?? new List<ScenarioDecision>())
             {
                 if (decision == null) continue;
-                decision.ScenarioId = Database.FindRenamedId(decision.ScenarioId, renamesSeen, out _);
+                decision.ScenarioId = Database.FindRenamedId(decision.ScenarioId, renamesSeen, out decision.SavedScenarioReplaced);
                 decision.TargetScenarioId = Database.FindRenamedId(decision.TargetScenarioId, renamesSeen, out _);
             }
 
@@ -709,11 +709,22 @@ namespace ScenarioEngine
         {
             LoadSavedBlackboard(state);
             _random.State = state.RandomState;
-            foreach (ScenarioDecision decision in state.DecisionHistory)
-                if (decision != null) _decisionHistory.Add(decision.Clone());
+            LoadLatestPicks(state.DecisionHistory);
             foreach (ScenarioInvocationCount count in state.InvocationCounts)
                 _scenarioInvocationCounts[count.ScenarioId] = count.Count;
             _savedPickedChoiceTargetId = state.CommandPhase == ScenarioCommandPhase.Completed ? state.PickedChoiceTargetId : null;
+        }
+
+        private void LoadLatestPicks(List<ScenarioDecision> savedPicks)
+        {
+            foreach (ScenarioDecision saved in savedPicks)
+            {
+                if (saved == null || saved.SavedScenarioReplaced) continue;
+                ScenarioDecision pick = saved.Clone();
+                ScenarioDecision earlierPick = TakeLatestPick(pick.ScenarioId, pick.CommandIndex);
+                if (earlierPick != null) pick.VisitOrdinal = Math.Max(pick.VisitOrdinal, earlierPick.VisitOrdinal);
+                _decisionHistory.Add(pick);
+            }
         }
 
         public UniTask<ScenarioStateCaptureResult> CaptureStateAsync(CancellationToken ct = default)
@@ -874,7 +885,8 @@ namespace ScenarioEngine
                 Status = ScenarioRunStatus.Completed,
             };
             _traceSequence = 0;
-            _flowTransitionCount = 0;
+            _goTosSincePlayerWait = 0;
+            _scenariosLeadingToRoot.Clear();
             _lastCommandIndex = -1;
             _isRunning = true;
 
@@ -927,7 +939,7 @@ namespace ScenarioEngine
             _isRunning = false;
             IsRestoring = false;
             IsPreviewSetup = false;
-            _previewRootScenario = null;
+            _rootScenario = null;
             _usedPreviewDecisions.Clear();
             IsFastForwarding = false;
             _pendingGoToScenarioId = null;

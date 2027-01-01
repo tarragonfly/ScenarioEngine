@@ -11,17 +11,17 @@ namespace ScenarioEngine.Editor.Tests
     public sealed class ScenarioProjectValidatorTests
     {
         [Test]
-        public void ValidateCycles_ReportsEachCycleOnce()
+        public void ValidateNesting_ReportsEachCycleWithANestEdgeOnce()
         {
             var result = new ScenarioValidationResult();
             var references = new List<ScenarioReference>
             {
-                Edge("FixA", "FixB"),
-                Edge("FixB", "FixA"),
-                Edge("FixC", "FixC"),
+                Edge("FixA", "FixB", "nest"),
+                Edge("FixB", "FixA", "nest"),
+                Edge("FixC", "FixC", "nest"),
             };
 
-            ScenarioProjectValidator.ValidateCycles(result, references);
+            ScenarioProjectValidator.ValidateNesting(result, references);
 
             List<string> messages = Messages(result, "SCN-CYCLE");
             string joined = string.Join("\n", messages);
@@ -31,17 +31,89 @@ namespace ScenarioEngine.Editor.Tests
         }
 
         [Test]
-        public void ValidateCycles_ProductionScaleDenseGraph_CompletesWithBoundedReports()
+        public void ValidateNesting_AcceptsCyclesMadeOnlyOfGoToEdges()
+        {
+            ScenarioValidationResult result = new ScenarioValidationResult();
+            List<ScenarioReference> references = new List<ScenarioReference>
+            {
+                Edge("FixHub", "FixTopic", "goto"),
+                Edge("FixTopic", "FixHub", "goto"),
+                Edge("FixHub", "FixShop", "goto"),
+                Edge("FixShop", "FixTill", "goto"),
+                Edge("FixTill", "FixHub", "goto"),
+                Edge("FixDay", "FixDay", "goto"),
+                Edge("FixTopic", "FixAside", "nest"),
+            };
+
+            ScenarioProjectValidator.ValidateNesting(result, references);
+
+            Assert.That(result.Diagnostics, Is.Empty);
+        }
+
+        [Test]
+        public void ValidateNesting_FindsANestCycleThatSharesItsScenariosWithAGoToCycle()
+        {
+            ScenarioValidationResult result = new ScenarioValidationResult();
+            List<ScenarioReference> references = new List<ScenarioReference>
+            {
+                Edge("FixHub", "FixTopic", "goto"),
+                Edge("FixTopic", "FixHub", "goto"),
+                Edge("FixHub", "FixShop", "goto"),
+                Edge("FixShop", "FixTopic", "nest"),
+                Edge("FixShop", "FixHub", "goto"),
+            };
+
+            ScenarioProjectValidator.ValidateNesting(result, references);
+
+            Assert.That(Messages(result, "SCN-CYCLE"), Is.EqualTo(new[]
+            {
+                "Scenario cycle detected: FixHub -> FixShop -> FixTopic -> FixHub. 'FixShop' nests 'FixTopic', and only go-to, branch and choice jumps can form a cycle.",
+            }));
+        }
+
+        [Test, MaxTime(2000)]
+        public void ValidateNesting_ReportsThousandsOfNestsOfOneScenarioThatGoesBackWithoutALongWait()
+        {
+            const int topicCount = 6000;
+            ScenarioValidationResult result = new ScenarioValidationResult();
+            List<ScenarioReference> references = new List<ScenarioReference> { Edge("FixTip", "FixHub", "goto") };
+            for (int index = 0; index < topicCount; index++)
+            {
+                references.Add(Edge("FixHub", $"FixTopic{index:D4}", "goto"));
+                references.Add(Edge($"FixTopic{index:D4}", "FixTip", "nest"));
+            }
+
+            ScenarioProjectValidator.ValidateNesting(result, references);
+
+            Assert.That(Messages(result, "SCN-CYCLE"), Has.Count.EqualTo(topicCount));
+        }
+
+        [TestCase(32, 0)]
+        [TestCase(33, 1)]
+        public void ValidateNesting_ReportsANestChainDeeperThanTheLimit(int nestEdgeCount, int expectedReports)
+        {
+            ScenarioValidationResult result = new ScenarioValidationResult();
+            List<ScenarioReference> references = new List<ScenarioReference>();
+            for (int index = 0; index < nestEdgeCount; index++) references.Add(Edge($"Fix{index:D3}", $"Fix{index + 1:D3}", "nest"));
+
+            ScenarioProjectValidator.ValidateNesting(result, references);
+
+            Assert.That(Messages(result, "SCN-NESTING-DEPTH"), Has.Count.EqualTo(expectedReports));
+            Assert.That(Messages(result, "SCN-CYCLE"), Is.Empty);
+        }
+
+        [Test]
+        public void ValidateNesting_ProductionScaleDenseGraph_CompletesWithBoundedReports()
         {
             var references = new List<ScenarioReference>();
             for (int index = 0; index < 80; index++)
             {
                 for (int step = 1; step <= 4; step++)
-                    references.Add(Edge($"Fix{index:D3}", $"Fix{(index + step) % 80:D3}"));
+                    references.Add(Edge($"Fix{index:D3}", $"Fix{(index + step) % 80:D3}", step % 2 == 0 ? "nest" : "goto"));
             }
 
             var result = new ScenarioValidationResult();
-            ScenarioProjectValidator.ValidateCycles(result, references);
+            ScenarioProjectValidator.ValidateNesting(result, references);
 
             List<string> messages = Messages(result, "SCN-CYCLE");
             Assert.That(messages, Is.Not.Empty, "A cyclic reference graph must still report cycles.");
@@ -78,9 +150,15 @@ namespace ScenarioEngine.Editor.Tests
                 "A scenario pointing at itself needs the exact case too.");
         }
 
-        private static ScenarioReference Edge(string sourceId, string targetId)
+        private static ScenarioReference Edge(string sourceId, string targetId, string edgeKind)
         {
-            return new ScenarioReference { SourceId = sourceId, TargetId = targetId, EdgeKind = "goto" };
+            return new ScenarioReference
+            {
+                SourceId = sourceId,
+                TargetId = targetId,
+                EdgeKind = edgeKind,
+                Location = new ScenarioDiagnostic(ScenarioDiagnosticSeverity.Error, "SCN-TARGET", string.Empty, sourceId + ".scn", 1, 0),
+            };
         }
 
         private static List<string> Messages(ScenarioValidationResult result, string code)

@@ -5,6 +5,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 
 using UnityEngine;
+using UnityEngine.Serialization;
 
 using Object = UnityEngine.Object;
 
@@ -13,8 +14,11 @@ namespace ScenarioEngine
     public partial class ScenarioRunner : MonoBehaviour
     {
         public const int MaxNestingDepth = 32;
-        public const int DefaultMaxFlowTransitionsPerRun = 10000;
-        [SerializeField, Min(1)] private int _maxFlowTransitionsPerRun = DefaultMaxFlowTransitionsPerRun;
+        public const int DefaultMaxGoTosBetweenPlayerWaits = 10000;
+        [SerializeField, Min(1), FormerlySerializedAs("_maxFlowTransitionsPerRun"),
+         Tooltip(
+             "How many go-to, branch and choice jumps a run can take in a row without waiting for the player at a dialogue line, a choice or a text input. One more jump fails the run.")]
+        private int _maxGoTosBetweenPlayerWaits = DefaultMaxGoTosBetweenPlayerWaits;
         private ICommandPreparer _commandPreparer;
 
         public CharacterCast Characters => Database != null ? Database.Characters : null;
@@ -92,7 +96,7 @@ namespace ScenarioEngine
         // Counts accepted Play, Restore and Stop requests, including requests that replace queued starts.
         private long _runRequestCount;
         private int _lastCommandIndex = -1;
-        private int _flowTransitionCount;
+        private int _goTosSincePlayerWait;
         private bool _isDestroyed;
         private CommandBase _checkpointCommand;
         private ScenarioCommandPhase _checkpointPhase;
@@ -107,9 +111,11 @@ namespace ScenarioEngine
         private readonly List<ScenarioFrame> _currentStack = new List<ScenarioFrame>();
         private readonly List<IScenario> _currentScenarioInstances = new List<IScenario>();
         private string _pendingGoToScenarioId;
+        private string _pendingGoToSourceId;
         private bool _isRunning;
         private ScenarioRunOptions _runOptions;
-        private IScenario _previewRootScenario;
+        private IScenario _rootScenario;
+        private readonly HashSet<string> _scenariosLeadingToRoot = new HashSet<string>(StringComparer.Ordinal);
         private string _previewSetupBlockReason;
         private readonly HashSet<ScenarioPreviewDecision> _usedPreviewDecisions = new HashSet<ScenarioPreviewDecision>();
         public bool IsPreviewSetup { get; private set; }
@@ -146,7 +152,7 @@ namespace ScenarioEngine
         }
 
         public bool IsRunning => _isRunning;
-        public int MaxFlowTransitionsPerRun => Mathf.Max(1, _maxFlowTransitionsPerRun);
+        public int MaxGoTosBetweenPlayerWaits => Mathf.Max(1, _maxGoTosBetweenPlayerWaits);
         public bool AllowHeadlessFallback => _runOptions != null && _runOptions.AllowHeadlessFallback;
         public IReadOnlyList<ScenarioTraceEvent> TraceHistory => _traceHistory;
         public IReadOnlyList<ScenarioDecision> DecisionHistory => _decisionHistory;
@@ -310,20 +316,13 @@ namespace ScenarioEngine
 
         public void NotifyChoiceMade(CommandBase command, ChoiceEntry choice, int selectedIndex)
         {
-            int visitOrdinal = 0;
-            for (int decisionIndex = 0; decisionIndex < _decisionHistory.Count; decisionIndex++)
-            {
-                ScenarioDecision existing = _decisionHistory[decisionIndex];
-                if (string.Equals(existing.ScenarioId, command.OwnerScenarioId, StringComparison.Ordinal) &&
-                    existing.CommandIndex == command.CommandIndex) visitOrdinal++;
-            }
-
+            ScenarioDecision earlierPick = TakeLatestPick(command.OwnerScenarioId, command.CommandIndex);
             ScenarioDecision decision = new ScenarioDecision
             {
                 ScenarioId = command.OwnerScenarioId,
                 InvocationOrdinal = _currentStack.Count == 0 ? 0 : _currentStack[_currentStack.Count - 1].InvocationOrdinal,
                 CommandIndex = command.CommandIndex,
-                VisitOrdinal = visitOrdinal,
+                VisitOrdinal = earlierPick == null ? 0 : earlierPick.VisitOrdinal + 1,
                 ChoiceId = choice.ChoiceId,
                 SelectedIndex = selectedIndex,
                 TargetScenarioId = choice.ResolvedTargetId,
@@ -334,6 +333,18 @@ namespace ScenarioEngine
             RecordTrace(ScenarioTraceEventKind.ChoiceSelected, command.OwnerScenarioId, command.CommandIndex,
                 $"Choice {DescribeChoice(choice.ChoiceId, selectedIndex)} selected -> '{choice.ResolvedTargetId}'.", null, decision);
         }
+
+        private ScenarioDecision TakeLatestPick(string scenarioId, int commandIndex)
+        {
+            int index = _decisionHistory.FindIndex(decision => decision.CommandIndex == commandIndex &&
+                string.Equals(decision.ScenarioId, scenarioId, StringComparison.Ordinal));
+            if (index < 0) return null;
+            ScenarioDecision latestPick = _decisionHistory[index];
+            _decisionHistory.RemoveAt(index);
+            return latestPick;
+        }
+
+        internal void RestartGoToCountAfterPlayerWait() => _goTosSincePlayerWait = 0;
 
         internal static string DescribeChoice(string choiceId, int optionIndex)
             => string.IsNullOrEmpty(choiceId) ? $"option {optionIndex + 1}" : $"'{choiceId}'";
@@ -380,13 +391,25 @@ namespace ScenarioEngine
 
         public bool RequestGoToScenario(string scenarioId, CommandBase callingCommand = null)
         {
+            if (IsRootScenarioOutsideDatabase(scenarioId))
+            {
+                SetPendingGoTo(scenarioId);
+                return true;
+            }
+
             if (Database == null || string.IsNullOrWhiteSpace(scenarioId)) return false;
             IScenario exists = callingCommand != null
                 ? Database.GetScenario(scenarioId, callingCommand)
                 : Database.GetScenario(scenarioId);
             if (exists == null) return false;
-            _pendingGoToScenarioId = scenarioId;
+            SetPendingGoTo(scenarioId);
             return true;
+        }
+
+        private void SetPendingGoTo(string scenarioId)
+        {
+            _pendingGoToScenarioId = scenarioId;
+            _pendingGoToSourceId = _currentStack.Count == 0 ? null : _currentStack[_currentStack.Count - 1].ScenarioId;
         }
 
         /// <summary>

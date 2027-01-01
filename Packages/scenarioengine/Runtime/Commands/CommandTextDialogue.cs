@@ -108,7 +108,7 @@ namespace ScenarioEngine
                 scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Active);
                 try
                 {
-                    await scenarioRunner.OnDialogueRequested.Invoke(speaker, shownName, shownLine, ct);
+                    await RequestLineAsync(scenarioRunner, speaker, shownName, shownLine, ct);
                 }
                 finally
                 {
@@ -125,6 +125,15 @@ namespace ScenarioEngine
             }
         }
 
+        private static async UniTask RequestLineAsync(ScenarioRunner scenarioRunner, CharacterProfile speaker, string shownName,
+            string shownLine, CancellationToken ct)
+        {
+            UniTask lineRead = scenarioRunner.OnDialogueRequested.Invoke(speaker, shownName, shownLine, ct);
+            bool waitsForPlayer = !lineRead.Status.IsCompleted();
+            await lineRead;
+            if (waitsForPlayer && !scenarioRunner.IsFastForwarding) scenarioRunner.RestartGoToCountAfterPlayerWait();
+        }
+
         public override async UniTask ExecuteFastForwardAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
         {
             if (!TryResolveSpeaker(scenarioRunner, out CharacterProfile speaker)) return;
@@ -135,7 +144,7 @@ namespace ScenarioEngine
             if (voicePlayer != null) voicePlayer.SkipLine(this);
             if (scenarioRunner.OnDialogueRequested != null)
             {
-                await scenarioRunner.OnDialogueRequested.Invoke(speaker, shownName, shownLine, ct);
+                await RequestLineAsync(scenarioRunner, speaker, shownName, shownLine, ct);
             }
             else if (!scenarioRunner.AllowHeadlessFallback) Fail("Dialogue UI is unavailable during fast-forward.");
         }

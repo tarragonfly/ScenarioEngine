@@ -543,7 +543,9 @@ namespace ScenarioEngine.Editor
             File.WriteAllText(root + "B/FixDuplicate" + ScenarioImporter.DottedExtension, "@log msg:Fix\n", new UTF8Encoding(false));
             File.WriteAllText(root + "FixCycleA" + ScenarioImporter.DottedExtension, "@nest FixCycleB\n", new UTF8Encoding(false));
             File.WriteAllText(root + "FixCycleB" + ScenarioImporter.DottedExtension, "@goto FixCycleA\n", new UTF8Encoding(false));
-            File.WriteAllText(root + "FixSelf" + ScenarioImporter.DottedExtension, "@goto FixSelf\n", new UTF8Encoding(false));
+            File.WriteAllText(root + "FixSelf" + ScenarioImporter.DottedExtension, "@nest FixSelf\n", new UTF8Encoding(false));
+            File.WriteAllText(root + "FixHub" + ScenarioImporter.DottedExtension, "@goto FixTopic\n", new UTF8Encoding(false));
+            File.WriteAllText(root + "FixTopic" + ScenarioImporter.DottedExtension, "@goto FixHub\n", new UTF8Encoding(false));
             File.WriteAllText(root + "FixOldExtension" + ScenarioImporter.OldDottedExtension, "@log msg:Fix\n", new UTF8Encoding(false));
         }
 
