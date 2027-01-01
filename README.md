@@ -392,6 +392,7 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
   - A `[ScenarioKeywordAlias]` field that no code references. The linker removes it at High, and the player then reports the argument as unknown.
   - Commands in an assembly that no scene and no other assembly references. The linker doesn't process such an assembly unless it has `[assembly: AlwaysLinkAssembly]`.
 - Logic Preview runs game commands only with a Runner Prefab that has a command preparer.
+- One `ScenarioRunner` plays from a `ScenarioDatabase` at a time. The database parses a text scenario once and a `SoScenario` asset holds its own commands, so every runner on the database runs the same command objects, and the runner keeps a command's error and its prepared services on the command. Two runners that play the same scenario at once, such as a bark over the main dialogue, aren't supported: a command that fails in one run fails the other run with the same message, and a command continues with the service the other runner's preparer set last.
 
 ## Repository layout
 
