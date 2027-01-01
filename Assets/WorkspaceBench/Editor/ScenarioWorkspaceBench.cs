@@ -105,10 +105,6 @@ namespace ScenarioEngine.Editor
             }
         }
 
-        /// <summary>
-        /// Measures the responsiveness operations listed in specification 08 and returns a
-        /// report that the caller can record next to the machine description.
-        /// </summary>
         [MenuItem("Tools/Scenario Engine/Stress Scenarios/Measure")]
         public static string Measure()
         {
@@ -154,6 +150,7 @@ namespace ScenarioEngine.Editor
                     }
 
                     MeasureIndexRefresh(report);
+                    MeasureFullValidation(report);
                     report.Add(Time("Automatic quick refresh, unchanged imported content", 5,
                         () => ScenarioProjectIndex.QuickRefresh()));
                     MeasureAutomaticImportRefresh(report);
@@ -190,6 +187,16 @@ namespace ScenarioEngine.Editor
         {
             report.Add(Time("Project index and validation refresh", 5,
                 () => ScenarioProjectIndex.Refresh()));
+        }
+
+        private static void MeasureFullValidation(List<string> report)
+        {
+            ScenarioValidationResult validation = null;
+            report.Add(Time("Full validation and database update, as Play Mode entry runs it", 3,
+                () => validation = ScenarioBuildValidator.ValidateProject(updateDatabase: true)));
+            if (validation.HasErrors)
+                throw new InvalidOperationException("Full validation of the clean stress scenarios reported errors:\n" +
+                    string.Join("\n", validation.Diagnostics));
         }
 
         private static void MeasureSearch(List<string> report, ScenarioProjectIndex index)
