@@ -130,7 +130,7 @@ GUIDE: This is the harbor.
 
 - A cycle that contains a nest (`@nest`, `@nestbranch`, `@choice` with `nest:true`, or an asset scenario's nest and play-text commands) is the validation error `SCN-CYCLE`. A scenario that nests itself is one, and so is a nested scenario that jumps back to its caller with `@goto`. End a nested scenario without a jump to return to its caller.
 - Max Go Tos Between Player Waits on the `ScenarioRunner` (default 10000) limits how many jumps a run takes in a row without waiting for the player. One more jump fails the run with a message that names the scenario and the limit. Every 50 jumps without a wait, the run continues in the next frame. `StopScenario` ends such a loop before it reaches the limit.
-- The count restarts at zero when the player answers a dialogue line, a choice or a text input. A choice or text input the player answers during fast-forward restarts it too. A line that is skipped or fast-forwarded doesn't, and neither does a callback that completes without waiting, Logic Preview setup, `@delay` or a wait inside a game command.
+- The count restarts at zero when the player answers a dialogue line, a choice or a text input. A choice or text input the player answers during fast-forward restarts it too. A line that is skipped or fast-forwarded doesn't, and neither does a callback that completes without waiting, Logic Preview setup or `@delay`. A game command that waits for the player, such as a shop screen, calls `scenarioRunner.RestartGoToCountAfterPlayerWait()` once the player has answered.
 
 ### Syntax highlighting in VS Code and Rider
 

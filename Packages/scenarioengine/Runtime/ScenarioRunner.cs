@@ -344,7 +344,7 @@ namespace ScenarioEngine
             return latestPick;
         }
 
-        internal void RestartGoToCountAfterPlayerWait() => _goTosSincePlayerWait = 0;
+        public void RestartGoToCountAfterPlayerWait() => _goTosSincePlayerWait = 0;
 
         internal static string DescribeChoice(string choiceId, int optionIndex)
             => string.IsNullOrEmpty(choiceId) ? $"option {optionIndex + 1}" : $"'{choiceId}'";

@@ -33,6 +33,7 @@ namespace ScenarioEngine.Tests
         private UniTaskCompletionSource _openLine;
         private UniTaskCompletionSource<int> _openChoice;
         private UniTaskCompletionSource<string> _openInput;
+        private UniTaskCompletionSource _openShopScreen;
         private string[] _shownOptions;
         private string _shownLine;
 
@@ -81,6 +82,7 @@ namespace ScenarioEngine.Tests
             _openLine = null;
             _openChoice = null;
             _openInput = null;
+            _openShopScreen = null;
         }
 
         [Test]
@@ -268,6 +270,35 @@ namespace ScenarioEngine.Tests
 
             ScenarioRunResult result = await run;
             Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed), result.Message);
+        }
+
+        [Test]
+        public async Task GameCommandThatRestartsTheGoToCountAfterItsPlayerWait_LoopsPastTheLimit()
+        {
+            SetGoToLimit(2);
+            SoScenario shop = AddShopAndStreet(restartsGoToCount: true);
+
+            Task<ScenarioRunResult> run = _runner.PlayScenarioAsync(shop).AsTask();
+            for (int visit = 0; visit < 6; visit++) CloseShopScreen();
+
+            ScenarioRunResult result = await run;
+            Assert.That(result.Status, Is.EqualTo(ScenarioRunStatus.Completed), result.Message);
+            Assert.That(_runner.Blackboard.GetInt("Passes"), Is.EqualTo(6));
+        }
+
+        [Test]
+        public async Task GameCommandThatWaitsWithoutRestartingTheGoToCount_FailsOnceTheLimitIsPassed()
+        {
+            SetGoToLimit(2);
+            SoScenario shop = AddShopAndStreet(restartsGoToCount: false);
+            LogAssert.Expect(LogType.Error, new Regex(LimitError));
+
+            Task<ScenarioRunResult> run = _runner.PlayScenarioAsync(shop).AsTask();
+            CloseShopScreen();
+            CloseShopScreen();
+
+            Assert.That(run.IsCompleted, Is.True);
+            Assert.That((await run).Message, Does.StartWith("Scenario 'Shop' goes to 'Street' after 2 " + LimitError));
         }
 
         [Test]
@@ -577,6 +608,32 @@ namespace ScenarioEngine.Tests
             return hub;
         }
 
+        private SoScenario AddShopAndStreet(bool restartsGoToCount)
+        {
+            SoScenario shop = AddAsset("Shop",
+                Set("Passes+=1"),
+                new ShopScreenCommand
+                {
+                    ShowScreen = ct =>
+                    {
+                        _openShopScreen = new UniTaskCompletionSource();
+                        return _openShopScreen.Task.AttachExternalCancellation(ct);
+                    },
+                    RestartsGoToCount = restartsGoToCount,
+                },
+                new GoToBeforePassCommand { TargetScenarioId = "Street", FirstPassThatStays = 6 });
+            AddAsset("Street", new CommandGoToScenario { TargetScenarioId = "Shop" });
+            return shop;
+        }
+
+        private void CloseShopScreen()
+        {
+            UniTaskCompletionSource screen = _openShopScreen;
+            _openShopScreen = null;
+            Assert.That(screen, Is.Not.Null, "The shop screen is not open. " + _runner.LastFailure?.Message);
+            screen.TrySetResult();
+        }
+
         private void ReadLine()
         {
             UniTaskCompletionSource line = _openLine;
@@ -639,6 +696,18 @@ namespace ScenarioEngine.Tests
             using SerializedObject serialized = new SerializedObject(runner == null ? _runner : runner);
             serialized.FindProperty("_maxGoTosBetweenPlayerWaits").intValue = limit;
             serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private sealed class ShopScreenCommand : CommandBase
+        {
+            public Func<CancellationToken, UniTask> ShowScreen;
+            public bool RestartsGoToCount;
+
+            public override async UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
+            {
+                await ShowScreen(ct);
+                if (RestartsGoToCount) scenarioRunner.RestartGoToCountAfterPlayerWait();
+            }
         }
 
         [ScenarioPreviewSetup(ScenarioPreviewSetupBehavior.Execute)]
