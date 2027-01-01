@@ -1,0 +1,29 @@
+{
+  "name": "scn",
+  "displayName": "Scenario Engine .scn",
+  "description": "Syntax highlighting for Scenario Engine .scn text scenarios.",
+  "version": "0.5.0",
+  "publisher": "tarragonfly",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "scn",
+        "aliases": ["Scenario Engine", "scn"],
+        "extensions": [".scn"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "scn",
+        "scopeName": "source.scn",
+        "path": "./syntaxes/scn.tmLanguage.json"
+      }
+    ]
+  }
+}

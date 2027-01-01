@@ -1,0 +1,600 @@
+{
+  "name": "Scenario Engine",
+  "scopeName": "source.scn",
+  "patterns": [
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#set-command"
+    },
+    {
+      "include": "#dialogue-command"
+    },
+    {
+      "include": "#choice-command"
+    },
+    {
+      "include": "#branch-command"
+    },
+    {
+      "include": "#log-command"
+    },
+    {
+      "include": "#command"
+    },
+    {
+      "include": "#dialogue"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "match": "^\\s*((//|#).*)$",
+      "captures": {
+        "1": {
+          "name": "comment.line.scn"
+        },
+        "2": {
+          "name": "punctuation.definition.comment.scn"
+        }
+      }
+    },
+    "set-command": {
+      "name": "meta.command.scn",
+      "begin": "^\\s*(@(?i:set))(?=\\s|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#expression-string-double"
+        },
+        {
+          "include": "#expression-string-single"
+        },
+        {
+          "include": "#expression-terms"
+        }
+      ]
+    },
+    "dialogue-command": {
+      "name": "meta.command.scn",
+      "begin": "^\\s*(@(?i:dialogue))(?=\\s|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "(?<!\\S)([A-Za-z][A-Za-z0-9_]*)(:)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            }
+          }
+        },
+        {
+          "include": "#argument-escape"
+        },
+        {
+          "name": "string.quoted.double.scn",
+          "begin": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.scn"
+            }
+          },
+          "end": "(\")|$",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.string.end.scn"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#string-escape"
+            },
+            {
+              "include": "#brace-escape"
+            },
+            {
+              "include": "#pipe-escape"
+            },
+            {
+              "include": "#argument-text-id"
+            },
+            {
+              "include": "#argument-placeholder"
+            }
+          ]
+        },
+        {
+          "include": "#literal"
+        }
+      ]
+    },
+    "choice-command": {
+      "name": "meta.command.scn",
+      "begin": "^\\s*(@(?i:choice))(?=\\s|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "begin": "(?<!\\S)((?i:if|set))(:)(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            },
+            "3": {
+              "name": "string.quoted.double.scn punctuation.definition.string.begin.scn"
+            }
+          },
+          "end": "(\")|$",
+          "endCaptures": {
+            "1": {
+              "name": "string.quoted.double.scn punctuation.definition.string.end.scn"
+            }
+          },
+          "contentName": "meta.expression.scn",
+          "patterns": [
+            {
+              "include": "#expression-in-argument"
+            }
+          ]
+        },
+        {
+          "match": "(?<!\\S)([A-Za-z][A-Za-z0-9_]*)(:)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            }
+          }
+        },
+        {
+          "include": "#argument-escape"
+        },
+        {
+          "name": "string.quoted.double.scn",
+          "begin": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.scn"
+            }
+          },
+          "end": "(\")|$",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.definition.string.end.scn"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#string-escape"
+            },
+            {
+              "include": "#brace-escape"
+            },
+            {
+              "include": "#pipe-escape"
+            },
+            {
+              "include": "#argument-text-id"
+            },
+            {
+              "include": "#argument-placeholder"
+            }
+          ]
+        },
+        {
+          "include": "#literal"
+        }
+      ]
+    },
+    "branch-command": {
+      "name": "meta.command.scn",
+      "begin": "^\\s*(@(?i:branch|nestbranch))(?=\\s|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "begin": "(?<!\\S)((?i:if))(:)(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            },
+            "3": {
+              "name": "string.quoted.double.scn punctuation.definition.string.begin.scn"
+            }
+          },
+          "end": "(\")|$",
+          "endCaptures": {
+            "1": {
+              "name": "string.quoted.double.scn punctuation.definition.string.end.scn"
+            }
+          },
+          "contentName": "meta.expression.scn",
+          "patterns": [
+            {
+              "include": "#expression-in-argument"
+            }
+          ]
+        },
+        {
+          "match": "(?<!\\S)((?i:if|condition|logic|true|false|targettype))(:)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            }
+          }
+        },
+        {
+          "include": "#argument-escape"
+        },
+        {
+          "include": "#plain-string"
+        },
+        {
+          "include": "#literal"
+        }
+      ]
+    },
+    "log-command": {
+      "name": "meta.command.scn",
+      "begin": "^\\s*(@(?i:log))(?=\\s|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "(?<!\\S)((?i:msg))(:)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            }
+          }
+        },
+        {
+          "include": "#argument-escape"
+        },
+        {
+          "include": "#plain-string"
+        },
+        {
+          "include": "#literal"
+        }
+      ]
+    },
+    "command": {
+      "name": "meta.command.scn",
+      "begin": "^\\s*(@\\S*)(?=\\s|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "(?<!\\S)([A-Za-z][A-Za-z0-9_]*)(:)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.scn"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.scn"
+            }
+          }
+        },
+        {
+          "include": "#argument-escape"
+        },
+        {
+          "include": "#plain-string"
+        },
+        {
+          "include": "#literal"
+        }
+      ]
+    },
+    "plain-string": {
+      "name": "string.quoted.double.scn",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.scn"
+        }
+      },
+      "end": "(\")|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#string-escape"
+        },
+        {
+          "include": "#brace-escape"
+        },
+        {
+          "include": "#argument-placeholder"
+        }
+      ]
+    },
+    "argument-escape": {
+      "name": "constant.character.escape.scn",
+      "match": "\\\\[\\\\\"nrt]"
+    },
+    "string-escape": {
+      "name": "constant.character.escape.scn",
+      "match": "\\\\[\\\\\"nrt]"
+    },
+    "brace-escape": {
+      "name": "constant.character.escape.scn",
+      "match": "\\{\\{|\\}\\}"
+    },
+    "pipe-escape": {
+      "name": "constant.character.escape.scn",
+      "match": "\\|\\|"
+    },
+    "argument-text-id": {
+      "name": "constant.other.text-id.scn",
+      "match": "\\|#[A-Za-z0-9_.-]+\\|(?=\"|$)"
+    },
+    "dialogue-text-id": {
+      "name": "constant.other.text-id.scn",
+      "match": "\\|#[A-Za-z0-9_.-]+\\|(?=\\s*$)"
+    },
+    "literal": {
+      "patterns": [
+        {
+          "name": "constant.numeric.scn",
+          "match": "(?<![^\\s:])-?[0-9]+(\\.[0-9]+)?(?!\\S)"
+        },
+        {
+          "name": "constant.language.boolean.scn",
+          "match": "(?<![^\\s:])(?i:true|false)(?!\\S)"
+        }
+      ]
+    },
+    "dialogue": {
+      "begin": "^\\s*(?!@|#|//)([^\\s:][^:]*?)\\s*(:)",
+      "beginCaptures": {
+        "1": {
+          "name": "entity.name.type.speaker.scn"
+        },
+        "2": {
+          "name": "punctuation.separator.speaker.scn"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#string-escape"
+        },
+        {
+          "include": "#brace-escape"
+        },
+        {
+          "include": "#pipe-escape"
+        },
+        {
+          "include": "#dialogue-text-id"
+        },
+        {
+          "include": "#dialogue-placeholder"
+        }
+      ]
+    },
+    "dialogue-placeholder": {
+      "name": "meta.embedded.expression.scn",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.scn"
+        }
+      },
+      "end": "(\\})|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.embedded.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression-string-double"
+        },
+        {
+          "include": "#expression-string-single"
+        },
+        {
+          "include": "#expression-terms"
+        }
+      ]
+    },
+    "argument-placeholder": {
+      "name": "meta.embedded.expression.scn",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.embedded.begin.scn"
+        }
+      },
+      "end": "(\\})|(?=\")|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.embedded.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression-in-argument"
+        }
+      ]
+    },
+    "expression-in-argument": {
+      "patterns": [
+        {
+          "include": "#expression-string-escaped"
+        },
+        {
+          "include": "#expression-string-single-in-argument"
+        },
+        {
+          "include": "#expression-terms"
+        }
+      ]
+    },
+    "expression-string-double": {
+      "name": "string.quoted.double.scn",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.scn"
+        }
+      },
+      "end": "(\")|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression-escape"
+        }
+      ]
+    },
+    "expression-string-single": {
+      "name": "string.quoted.single.scn",
+      "begin": "'",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.scn"
+        }
+      },
+      "end": "(')|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression-escape"
+        }
+      ]
+    },
+    "expression-string-single-in-argument": {
+      "name": "string.quoted.single.scn",
+      "begin": "'",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.scn"
+        }
+      },
+      "end": "(')|(?=\")|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression-escape"
+        }
+      ]
+    },
+    "expression-string-escaped": {
+      "name": "string.quoted.double.scn",
+      "begin": "\\\\\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.scn"
+        }
+      },
+      "end": "(\\\\\")|(?=\")|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.scn"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression-escape-in-argument"
+        }
+      ]
+    },
+    "expression-escape": {
+      "name": "constant.character.escape.scn",
+      "match": "\\\\[\\\\'\";nrt]"
+    },
+    "expression-escape-in-argument": {
+      "name": "constant.character.escape.scn",
+      "match": "\\\\\\\\|\\\\[';nrt]"
+    },
+    "expression-terms": {
+      "patterns": [
+        {
+          "name": "constant.numeric.scn",
+          "match": "(?<![A-Za-z0-9_])[0-9]+(\\.[0-9]+)?(?![A-Za-z0-9_])"
+        },
+        {
+          "name": "constant.language.boolean.scn",
+          "match": "(?<![A-Za-z0-9_])(?i:true|false)(?![A-Za-z0-9_])"
+        },
+        {
+          "name": "support.function.scn",
+          "match": "(?<![A-Za-z0-9_])(?i:abs|min|max|clamp|random)(?=\\s*\\()"
+        },
+        {
+          "name": "variable.other.scn",
+          "match": "(?<![A-Za-z0-9_])[A-Za-z][A-Za-z0-9_]*"
+        },
+        {
+          "name": "keyword.operator.scn",
+          "match": "\\?=|\\+=|-=|\\+\\+|--|&&|\\|\\||==|!=|<=|>=|[-+*/%<>!=]"
+        },
+        {
+          "name": "punctuation.separator.scn",
+          "match": "[;,]"
+        }
+      ]
+    }
+  }
+}

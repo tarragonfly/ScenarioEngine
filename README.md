@@ -109,6 +109,24 @@ Add `targettype:SoScenario` to `@choice`, `@branch` and `@nestbranch` when the t
 
 Dialogue lines, choice labels, choice reasons and character display names show `{expression}` values, such as `{PlayerName}` or `{Price - Gold}`. `{{` and `}}` are literal braces. Variables are declared with their type and default value in the blackboard preset; a variable that only scenarios set gets its type from those writes.
 
+### Syntax highlighting in VS Code and Rider
+
+The package has a TextMate grammar for `.scn` files in `Packages/scenarioengine/SyntaxHighlighting~/scn`. The folder is a VS Code extension, and Rider loads it as a TextMate bundle. In a project that installs the package by git URL, it is at `Library/PackageCache/scenarioengine@<hash>/SyntaxHighlighting~/scn`. Unity doesn't import folders that end in `~`, and the Project window doesn't list it.
+
+The grammar highlights comments, speaker IDs, `@commands`, argument names, quoted values, numbers, `{placeholders}` and `|#ID|` line IDs. It marks nothing as an error. Validation runs in Unity.
+
+VS Code:
+
+1. Copy the `scn` folder into `%USERPROFILE%\.vscode\extensions`.
+2. Restart VS Code. The status bar shows **Scenario Engine** as the language of a `.scn` file.
+
+Rider:
+
+1. Copy the `scn` folder to a path outside `Library`.
+2. Open **Settings > Editor > TextMate Bundles**, press **+** and select the folder.
+
+Copy the folder again after a package update.
+
 ## Voice
 
 A `ScenarioVoicePlayer` plays a voice clip for each dialogue line. A line gets its clip from a `@voice` command written before it, or from autovoicing, which keys a clip by scenario ID and line number.

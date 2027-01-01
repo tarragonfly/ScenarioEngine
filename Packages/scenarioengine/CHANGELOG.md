@@ -5,6 +5,7 @@
 - The Basic Dialogue sample's choice buttons sit in a row that wraps when they don't fit. In 0.5.0 they were stacked, and with two choices the dialogue box covered the bottom of a character in the Right slot. Each button is at least 240px wide, and in the sample's 1280px-wide panel five or more choices take a second row.
 - The sample's speaker label is hidden while it has no text. In 0.5.0 the name entry and a line with no speaker name had an empty row above the text.
 - The Scenario Editor keeps an unsaved text scenario's saved text and its recovery copy across a script reload. In 0.5.0 the reload cleared both: the next Save reported the file as edited outside Unity, edits made after the reload weren't written to the recovery copy, and Save left the copy in place.
+- `SyntaxHighlighting~/scn` has a TextMate grammar for `.scn` files, as a VS Code extension folder that Rider loads as a TextMate bundle. It highlights comments, speaker IDs, `@commands`, argument names, quoted values, numbers, `{placeholders}` and `|#ID|` line IDs. The README has the install steps.
 - The Configuration window has a Play Mode Validation setting, saved in `ScenarioEngineSettings.PlayModeValidation`. Block on errors, the default, logs scenario validation errors and blocks Play Mode, as in 0.5.0. Log errors and enter logs them with a warning and enters Play Mode without updating the scenario database. Skip enters Play Mode without validating. A build fails on validation errors with every value.
 
 ## 0.5.0 - 2026-12-09
