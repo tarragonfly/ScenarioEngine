@@ -37,7 +37,7 @@ namespace ScenarioEngine.Editor.Tests
 
             GameObject runnerObject = Track(new GameObject("Scenario Runner"));
             _runner = runnerObject.AddComponent<ScenarioRunner>();
-            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
             _runner.OnScenarioStart += _playedScenarioIds.Add;
             _database = Track(ScriptableObject.CreateInstance<ScenarioDatabase>());
             _runner.Database = _database;

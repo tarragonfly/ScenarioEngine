@@ -8,6 +8,7 @@ namespace ScenarioEngine.Editor
     public sealed class ScenarioCastFacts
     {
         public readonly HashSet<string> CharacterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly SortedDictionary<string, string> DisplayNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
         public readonly HashSet<string> CharactersWithLook = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> StageSlots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, HashSet<string>> PoseNames =
@@ -20,6 +21,7 @@ namespace ScenarioEngine.Editor
         public void CopyFrom(ScenarioCastFacts other)
         {
             CharacterIds.Clear();
+            DisplayNames.Clear();
             CharactersWithLook.Clear();
             StageSlots.Clear();
             PoseNames.Clear();
@@ -27,6 +29,7 @@ namespace ScenarioEngine.Editor
             if (other == null) return;
             DisplayNamePlaceholders.AddRange(other.DisplayNamePlaceholders);
             CharacterIds.UnionWith(other.CharacterIds);
+            foreach (KeyValuePair<string, string> character in other.DisplayNames) DisplayNames.Add(character.Key, character.Value);
             CharactersWithLook.UnionWith(other.CharactersWithLook);
             StageSlots.UnionWith(other.StageSlots);
             foreach (KeyValuePair<string, HashSet<string>> entry in other.PoseNames)
@@ -101,6 +104,7 @@ namespace ScenarioEngine.Editor
                 return;
             }
 
+            facts.DisplayNames.Add(record.Id, CharacterProfile.Resolve(null, record).DisplayName);
             CollectDisplayNamePlaceholders(record, index, castPath, diagnostics, facts);
             CollectPoseIds(record, index, castPath, diagnostics, facts);
             if (record.LookPrefab == null) return;

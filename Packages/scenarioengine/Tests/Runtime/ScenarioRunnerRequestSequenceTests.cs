@@ -72,7 +72,7 @@ namespace ScenarioEngine.Tests
             _runner.Database = _database;
             AddNarrator();
             AddScenarios();
-            _runner.OnDialogueRequested = (_, _, _, ct) => ShowDialogueLineAsync(ct);
+            _runner.OnDialogueRequested = (_, ct) => ShowDialogueLineAsync(ct);
             _runner.OnChoiceRequested = (_, ct) => ShowChoiceMenuAsync(ct);
             _runner.OnRunCompleted += _runCompletedResults.Add;
             _runner.OnScenarioStart += _ => _scenarioStarts++;

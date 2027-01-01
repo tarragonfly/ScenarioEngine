@@ -88,9 +88,9 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.1");
             SoScenario root = _scene.NewScenario("Root", VoiceTestScene.Line("Hello"), VoiceTestScene.Line("Unvoiced"));
             bool playingWhenShown = false;
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                if (line == "Hello") playingWhenShown = _scene.Player.IsLineVoicePlaying && _scene.Player.LineSource.clip != null;
+                if (request.Line == "Hello") playingWhenShown = _scene.Player.IsLineVoicePlaying && _scene.Player.LineSource.clip != null;
                 return UniTask.CompletedTask;
             };
 
@@ -139,7 +139,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.1");
             _scene.Loader.Add("Root.2");
             SoScenario root = _scene.NewScenario("Root", VoiceTestScene.Line("First"), VoiceTestScene.Line("Second"));
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 _scene.PlayedVoiceAtEachLine.Add(_scene.Player.CurrentLineVoiceKey ?? "-");
                 return UniTask.CompletedTask;
@@ -163,9 +163,9 @@ namespace ScenarioEngine.Tests
             _scene.Loader.LoadedKeys.Clear();
             _scene.Events.Clear();
 
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                _scene.PlayedVoiceAtEachLine.Add($"{line}: {_scene.Player.CurrentLineVoiceKey ?? "-"}");
+                _scene.PlayedVoiceAtEachLine.Add($"{request.Line}: {_scene.Player.CurrentLineVoiceKey ?? "-"}");
                 return UniTask.CompletedTask;
             };
             ScenarioRunResult restored = await _scene.Runner.RestoreStateAsync(saved);
@@ -182,7 +182,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.1");
             SoScenario root = _scene.NewScenario("Root", VoiceTestScene.Line("Hello"));
             UniTaskCompletionSource shown = new UniTaskCompletionSource();
-            _scene.Runner.OnDialogueRequested = (_, _, _, ct) =>
+            _scene.Runner.OnDialogueRequested = (_, ct) =>
             {
                 shown.TrySetResult();
                 return UniTask.Never(ct);
@@ -221,9 +221,9 @@ namespace ScenarioEngine.Tests
             _scene.Player.SetSpeakerVolume("Guide", 0.25f);
             float guideVolume = -1f;
             float narratorVolume = -1f;
-            _scene.Runner.OnDialogueRequested = (speaker, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                if (speaker.Id == "GUIDE") guideVolume = _scene.Player.LineSource.volume;
+                if (request.Speaker.Id == "GUIDE") guideVolume = _scene.Player.LineSource.volume;
                 else narratorVolume = _scene.Player.LineSource.volume;
                 return UniTask.CompletedTask;
             };
@@ -268,9 +268,9 @@ namespace ScenarioEngine.Tests
             SoScenario root = _scene.NewScenario("Root", new CommandVoice { Key = "Greeting" }, VoiceTestScene.Line("First"),
                 new CommandVoice { Key = "Greeting" }, VoiceTestScene.Line("Second"));
             List<string> releasedWhenSecondShown = null;
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                if (line == "Second") releasedWhenSecondShown = new List<string>(_scene.Loader.ReleasedKeys);
+                if (request.Line == "Second") releasedWhenSecondShown = new List<string>(_scene.Loader.ReleasedKeys);
                 return UniTask.CompletedTask;
             };
 
@@ -342,7 +342,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.ThrowsOnRelease = true;
             SoScenario root = _scene.NewScenario("Root", new CommandVoice { Key = "Rain", Keep = true, Loop = true }, VoiceTestScene.Line("Hello"));
             UniTaskCompletionSource shown = new UniTaskCompletionSource();
-            _scene.Runner.OnDialogueRequested = (_, _, _, ct) =>
+            _scene.Runner.OnDialogueRequested = (_, ct) =>
             {
                 shown.TrySetResult();
                 return UniTask.Never(ct);
@@ -366,7 +366,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.LoadGate = new UniTaskCompletionSource();
             SoScenario root = _scene.NewScenario("Root", VoiceTestScene.Line("Hello"));
             bool lineShown = false;
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 lineShown = true;
                 return UniTask.CompletedTask;
@@ -464,9 +464,9 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.1");
             _scene.Loader.LoadGate = new UniTaskCompletionSource();
             SoScenario root = _scene.NewScenario("Root", VoiceTestScene.Line("Hello"));
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                _scene.PlayedVoiceAtEachLine.Add($"{line}: {_scene.Player.CurrentLineVoiceKey ?? "-"}");
+                _scene.PlayedVoiceAtEachLine.Add($"{request.Line}: {_scene.Player.CurrentLineVoiceKey ?? "-"}");
                 return UniTask.CompletedTask;
             };
             Task<ScenarioRunResult> active = _scene.Runner.PlayScenarioAsync(root).AsTask();
@@ -531,9 +531,9 @@ namespace ScenarioEngine.Tests
                 if (index == 0) _scene.Runner.TriggerFastForward();
                 else _scene.Runner.StopFastForward();
             };
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                _scene.PlayedVoiceAtEachLine.Add($"{line}: {_scene.Player.CurrentLineVoiceKey ?? "-"}");
+                _scene.PlayedVoiceAtEachLine.Add($"{request.Line}: {_scene.Player.CurrentLineVoiceKey ?? "-"}");
                 return UniTask.CompletedTask;
             };
             _scene.Loader.LoadGate = new UniTaskCompletionSource();

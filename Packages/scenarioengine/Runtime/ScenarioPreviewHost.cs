@@ -115,6 +115,7 @@ namespace ScenarioEngine
 
             if (!CheckPreviewIsCurrent()) return;
 
+            _runner.FindTranslatedText = null;
             _runner.OnDialogueRequested = ShowDialogueAsync;
             _runner.OnChoiceRequested = ShowChoicesAsync;
             _runner.OnTextInputRequested = ShowTextInputAsync;
@@ -182,10 +183,10 @@ namespace ScenarioEngine
             return "Preview Complete.";
         }
 
-        private async UniTask ShowDialogueAsync(CharacterProfile speaker, string speakerName, string line, CancellationToken ct)
+        private async UniTask ShowDialogueAsync(ScenarioDialogueRequest request, CancellationToken ct)
         {
-            _speaker.text = speakerName ?? string.Empty;
-            _line.text = line ?? string.Empty;
+            _speaker.text = request.SpeakerName ?? string.Empty;
+            _line.text = request.Line ?? string.Empty;
             _choices.Clear();
             _advance.style.display = DisplayStyle.Flex;
             _advanceRequest = new UniTaskCompletionSource();

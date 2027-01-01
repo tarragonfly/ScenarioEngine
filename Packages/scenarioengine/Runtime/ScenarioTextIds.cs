@@ -9,10 +9,12 @@ namespace ScenarioEngine
         public const string DialogueKind = "Dialogue";
         public const string ChoiceLabelKind = "ChoiceLabel";
         public const string ChoiceReasonKind = "ChoiceReason";
+        public const string SpeakerNameKind = "SpeakerName";
 
         public const string DialogueContentIdPrefix = "~l.";
         public const string ChoiceLabelContentIdPrefix = "~c.";
         public const string ChoiceReasonContentIdPrefix = "~r.";
+        public const string SpeakerNameIdPrefix = "~n.";
 
         private const ulong Fnv1a64OffsetBasis = 14695981039346656037UL;
         private const ulong Fnv1a64Prime = 1099511628211UL;
@@ -70,6 +72,8 @@ namespace ScenarioEngine
             }
             return hash.ToString("x16");
         }
+
+        public static string SpeakerNameId(string characterId) => SpeakerNameIdPrefix + characterId;
 
         public static bool HasReasonText(ChoiceEntry option) => !string.IsNullOrEmpty(option?.UnavailableReason);
 

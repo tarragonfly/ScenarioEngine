@@ -63,7 +63,7 @@ The runner asks the game for UI through three callbacks:
 
 | Property | Type |
 |---|---|
-| `OnDialogueRequested` | `Func<CharacterProfile, string, string, CancellationToken, UniTask>`: speaker, shown name, shown line |
+| `OnDialogueRequested` | `Func<ScenarioDialogueRequest, CancellationToken, UniTask>`: the request has `Speaker`, the shown `SpeakerName` and `Line`, and the line's `ScenarioId`, `LineId` and unfilled `SourceLine` |
 | `OnChoiceRequested` | `Func<List<ResolvedChoice>, CancellationToken, UniTask<int>>`: returns the picked index |
 | `OnTextInputRequested` | `Func<string, CancellationToken, UniTask<string>>`: default text in, typed text out |
 Each callback finishes when the player has read the line, picked a choice or confirmed the text. Clear them in `OnDisable`. `ScenarioStarter` waits up to Dialogue Handler Wait Seconds for `OnDialogueRequested` before it plays the entry scenario.
@@ -149,6 +149,61 @@ Rider:
 2. Open **Settings > Editor > TextMate Bundles**, press **+** and select the folder.
 
 Copy the folder again after a package update.
+
+## Translation
+
+Set `ScenarioRunner.FindTranslatedText` to show dialogue lines, choice labels, choice reasons and speaker names in another language. The runner passes it the scenario ID, the text ID and the source text with its `{placeholders}` unfilled. It returns the translated text, and the runner fills the placeholders in it.
+
+This example keeps one dictionary per language, keyed by scenario ID and text ID:
+
+```csharp
+private readonly Dictionary<string, Dictionary<(string ScenarioId, string TextId), string>> _textsByLanguage = new();
+private string _language = "es";
+
+private void OnEnable() => _runner.FindTranslatedText = FindTranslatedText;
+
+private void OnDisable() => _runner.FindTranslatedText = null;
+
+private string FindTranslatedText(string scenarioId, string textId, string sourceText)
+{
+    if (!_textsByLanguage.TryGetValue(_language, out Dictionary<(string ScenarioId, string TextId), string> texts)) return null;
+    return texts.TryGetValue((scenarioId, textId), out string translated) ? translated : null;
+}
+```
+
+| Text | Scenario ID | Text ID |
+|---|---|---|
+| Dialogue line | The line's scenario | `CommandTextDialogue.LineId`: the stable ID, or a content ID that starts with `~l.` |
+| Choice label | The choice's scenario | `ChoiceEntry.LabelLineId`: the stable ID, or a content ID that starts with `~c.` |
+| Reason of a disabled choice | The choice's scenario | `ChoiceEntry.UnavailableReasonLineId`: the stable ID, or a content ID that starts with `~r.` |
+| Speaker name | Empty | `~n.` and the character ID, such as `~n.GUIDE`. `ScenarioTextIds.SpeakerNameId(characterId)` returns it. |
+
+- The runner calls the lookup every time it shows a text. After a language switch, the next line shows in the new language. A restored save shows its line in the language the lookup returns at that time.
+- The lookup isn't called for hidden choices or for the reason of an enabled choice.
+- `ScenarioDialogueRequest` and `ResolvedChoice` have the `ScenarioId` and the text IDs the lookup got, for game code that looks a shown text up again.
+- When the lookup returns null, an empty string or only whitespace, the source text is shown.
+- A translation that can't be shown is replaced by the source text, and the run continues. This covers a placeholder that can't be parsed or evaluated, a variable that has no value and no known type and isn't in the source text (such as a misspelled name), an exception in the lookup, and a choice label that is empty after filling. The runner logs one error per text and run, with the text ID and the problem.
+- A translated speaker name that is empty after filling shows the character ID.
+- A source text that can't be filled fails the command, also when it has a translation.
+- Saves, text IDs, voice keys and runner events use the source text. A save loads in any language.
+- Logic Preview and Test From Selected Step show the source text.
+- The default text of `@input` isn't translated.
+
+### Text for translators
+
+1. Run **Tools > Scenario Engine > Add Stable IDs** before the text goes to translators. Text without a stable ID has a content ID, a hash of the text, and editing the text changes it. Texts of one kind in a scenario that differ only inside their placeholders, such as `Hi {Hero}.` and `Hi {Rival}.`, share a content ID, and a table can hold only one translation for both.
+2. Run **Tools > Scenario Engine > Export Production Reports**. `lines.csv` has one row per text:
+
+| Column | Contents |
+|---|---|
+| `scenario` | The scenario ID the lookup gets. Empty for speaker names. |
+| `line_id` | The text ID the lookup gets |
+| `kind` | `Dialogue`, `ChoiceLabel`, `ChoiceReason` or `SpeakerName` |
+| `speaker` | The character ID of a dialogue line or a speaker name |
+| `text` | The source text to translate. Keep the `{placeholders}`. |
+| `id_mode` | `Stable`, or `Content` for an ID that changes when the text is edited |
+
+Key the translated table by `scenario` and `line_id` together. Add Stable IDs numbers the texts of each scenario from 1, and the same stable ID exists in other scenarios. After a scenario rename, change the scenario ID in the table too. The package has no import for translated files.
 
 ## Voice
 

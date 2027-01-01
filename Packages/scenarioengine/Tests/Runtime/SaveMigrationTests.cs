@@ -250,7 +250,7 @@ namespace ScenarioEngine.Tests
             ScenarioRunner olderGame = NewOlderGameRunner("1.2");
             _database.InferredVariables.RemoveAll(variable => variable.Key == "Reputation");
             UniTaskCompletionSource waitAtSavedLine = new UniTaskCompletionSource();
-            olderGame.OnDialogueRequested = (_, _, _, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
+            olderGame.OnDialogueRequested = (_, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> restored = olderGame.RestoreStateAsync(saved).AsTask();
             ScenarioStateCaptureResult resaved = await olderGame.CaptureStateAsync();
             waitAtSavedLine.TrySetResult();
@@ -333,12 +333,12 @@ namespace ScenarioEngine.Tests
             SoScenario root = NewScenario("Root", Line("Saved"), Line("Last"));
             SequencerState saved = await SaveAtLineAsync(root, "Saved");
             ScenarioRunner olderGame = NewOlderGameRunner("1.2");
-            olderGame.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            olderGame.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
             Assert.That((await olderGame.RestoreStateAsync(saved)).Status, Is.EqualTo(ScenarioRunStatus.Completed));
 
             olderGame.Blackboard.Clear();
             UniTaskCompletionSource waitAtSavedLine = new UniTaskCompletionSource();
-            olderGame.OnDialogueRequested = (_, _, _, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
+            olderGame.OnDialogueRequested = (_, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> newGame = olderGame.PlayScenarioAsync(root).AsTask();
             ScenarioStateCaptureResult newGameSave = await olderGame.CaptureStateAsync();
             waitAtSavedLine.TrySetResult();
@@ -384,7 +384,7 @@ namespace ScenarioEngine.Tests
             _runner.GameVersion = "beta";
             SoScenario root = NewScenario("Root", Line("Saved"));
             UniTaskCompletionSource waitAtSavedLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
 
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
@@ -447,8 +447,8 @@ namespace ScenarioEngine.Tests
         private async Task<SequencerState> SaveAtLineAsync(SoScenario root, string line)
         {
             UniTaskCompletionSource waitAtSavedLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, shownLine, ct) =>
-                shownLine == line ? waitAtSavedLine.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (request, ct) =>
+                request.Line == line ? waitAtSavedLine.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
@@ -470,9 +470,9 @@ namespace ScenarioEngine.Tests
 
         private UniTask<ScenarioRunResult> RestoreAndPlayEveryLineAsync(SequencerState saved)
         {
-            _runner.OnDialogueRequested = (_, _, shownLine, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                _played.Add(shownLine);
+                _played.Add(request.Line);
                 return UniTask.CompletedTask;
             };
             return _runner.RestoreStateAsync(saved);

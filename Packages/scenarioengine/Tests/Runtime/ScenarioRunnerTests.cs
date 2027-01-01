@@ -122,7 +122,7 @@ namespace ScenarioEngine.Tests
             TaskCompletionSource<bool> dialogueStarted = new TaskCompletionSource<bool>();
             TaskCompletionSource<bool> advanceFirstLine = new TaskCompletionSource<bool>();
             int dialogueCalls = 0;
-            runner.OnDialogueRequested = async (_, _, _, _) =>
+            runner.OnDialogueRequested = async (_, _) =>
             {
                 dialogueCalls++;
                 if (dialogueCalls == 1)
@@ -204,7 +204,7 @@ namespace ScenarioEngine.Tests
             TaskCompletionSource<bool> targetDialogueStarted = new TaskCompletionSource<bool>();
             TaskCompletionSource<bool> advanceTargetDialogue = new TaskCompletionSource<bool>();
             int dialogueCalls = 0;
-            runner.OnDialogueRequested = async (_, _, _, _) =>
+            runner.OnDialogueRequested = async (_, _) =>
             {
                 dialogueCalls++;
                 if (dialogueCalls == 2)
@@ -288,7 +288,7 @@ namespace ScenarioEngine.Tests
             }
 
             bool followingCommandExecuted = false;
-            runner.OnDialogueRequested = (_, _, _, _) =>
+            runner.OnDialogueRequested = (_, _) =>
             {
                 Assert.That(runner.FailCurrentCommand("Dialogue UI could not be shown."), Is.True);
                 return UniTask.CompletedTask;
@@ -418,9 +418,9 @@ namespace ScenarioEngine.Tests
             NewTextScenarioInDatabase(database, "End", "");
             string spoken = null;
             string selected = null;
-            runner.OnDialogueRequested = (_, _, text, _) =>
+            runner.OnDialogueRequested = (request, _) =>
             {
-                spoken = text;
+                spoken = request.Line;
                 return UniTask.CompletedTask;
             };
             runner.OnChoiceRequested = (choices, _) =>

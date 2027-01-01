@@ -119,7 +119,7 @@ namespace ScenarioEngine.Tests
         private static UniTaskCompletionSource WaitAtDialogueLines(ScenarioRunner runner)
         {
             UniTaskCompletionSource line = new UniTaskCompletionSource();
-            runner.OnDialogueRequested = (_, _, _, ct) => line.Task.AttachExternalCancellation(ct);
+            runner.OnDialogueRequested = (_, ct) => line.Task.AttachExternalCancellation(ct);
             return line;
         }
 

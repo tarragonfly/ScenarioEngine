@@ -64,11 +64,12 @@ namespace ScenarioEngine.Samples.BasicDialogue
             _nameConfirmed?.TrySetCanceled();
         }
 
-        private async UniTask ShowLineAsync(CharacterProfile speaker, string speakerName, string line, CancellationToken ct)
+        private async UniTask ShowLineAsync(ScenarioDialogueRequest request, CancellationToken ct)
         {
-            SetSpeakerName(speakerName);
+            CharacterProfile speaker = request.Speaker;
+            SetSpeakerName(request.SpeakerName);
             _speaker.style.color = speaker != null && speaker.SpeakerStyle == SpeakerStyle.Colored ? speaker.SpeakerColor : Color.white;
-            _line.text = line ?? string.Empty;
+            _line.text = request.Line ?? string.Empty;
             ShowOnly(_continue);
             _continue.Focus();
             _lineShown = new UniTaskCompletionSource();

@@ -106,7 +106,7 @@ namespace ScenarioEngine.Tests
             SequencerState saved = await SaveInBranchBAsync();
             WriteLog(("A1", "A2"), ("B1", "Elsewhere"));
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(_database.SoScenarios["B2"]).AsTask();
             string runId = _runner.RunId;
 
@@ -180,7 +180,7 @@ namespace ScenarioEngine.Tests
             RenameScenario(_scenarioRenamedByBranchA, "A2");
             WriteLog(("A1", "A2"), ("B1", "B2"));
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
 
             Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(saved).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
@@ -236,7 +236,7 @@ namespace ScenarioEngine.Tests
         private async Task<SequencerState> SaveAtFirstLineAsync(string rootId)
         {
             UniTaskCompletionSource waitAtSavedLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => waitAtSavedLine.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(_database.SoScenarios[rootId]).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
@@ -261,9 +261,9 @@ namespace ScenarioEngine.Tests
 
         private UniTask<ScenarioRunResult> RestoreAndPlayEveryLineAsync(SequencerState saved)
         {
-            _runner.OnDialogueRequested = (_, _, shownLine, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                _played.Add(shownLine);
+                _played.Add(request.Line);
                 return UniTask.CompletedTask;
             };
             return _runner.RestoreStateAsync(saved);

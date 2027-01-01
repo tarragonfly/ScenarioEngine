@@ -237,12 +237,10 @@ namespace ScenarioEngine
         /// </summary>
         public event Action OnScenarioRunEnd;
 
-        // Dialogue UI callback.
-
-        private Func<CharacterProfile, string, string, CancellationToken, UniTask> _onDialogueRequested;
+        private Func<ScenarioDialogueRequest, CancellationToken, UniTask> _onDialogueRequested;
         private UniTaskCompletionSource _dialogueReadyTcs = new UniTaskCompletionSource();
 
-        public Func<CharacterProfile, string, string, CancellationToken, UniTask> OnDialogueRequested
+        public Func<ScenarioDialogueRequest, CancellationToken, UniTask> OnDialogueRequested
         {
             get => _onDialogueRequested;
             set

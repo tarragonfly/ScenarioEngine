@@ -37,7 +37,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.2");
             SoScenario root = _scene.NewScenario("Root", ShowGuide(), VoiceTestScene.Line("Hello"));
             List<bool> callsWhileShown = null;
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 callsWhileShown = new List<bool>(_scene.ShownLook("GUIDE").SpeakingChanges);
                 return UniTask.CompletedTask;
@@ -58,7 +58,7 @@ namespace ScenarioEngine.Tests
             string speakerWhileShown = null;
             float loudnessWhileShown = -1f;
             float loudnessFromAnotherSpeaker = -1f;
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 look = _scene.ShownLook("GUIDE");
                 speakerWhileShown = _scene.Player.CurrentLineSpeakerId;
@@ -84,7 +84,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.2");
             SoScenario root = _scene.NewScenario("Root", ShowGuide(), VoiceTestScene.Line("Hello", "guide"));
             RecordingCharacterLook look = null;
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 look = _scene.ShownLook("GUIDE");
                 return UniTask.CompletedTask;
@@ -126,7 +126,7 @@ namespace ScenarioEngine.Tests
             _scene.Loader.Add("Root.2");
             SoScenario root = _scene.NewScenario("Root", ShowGuide(), VoiceTestScene.Line("Hello"));
             UniTaskCompletionSource shown = new UniTaskCompletionSource();
-            _scene.Runner.OnDialogueRequested = (_, _, _, ct) =>
+            _scene.Runner.OnDialogueRequested = (_, ct) =>
             {
                 shown.TrySetResult();
                 return UniTask.Never(ct);
@@ -146,7 +146,7 @@ namespace ScenarioEngine.Tests
         {
             SoScenario root = _scene.NewScenario("Root", ShowGuide(), VoiceTestScene.Line("Hello"));
             RecordingCharacterLook look = null;
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 look = _scene.ShownLook("GUIDE");
                 return UniTask.CompletedTask;

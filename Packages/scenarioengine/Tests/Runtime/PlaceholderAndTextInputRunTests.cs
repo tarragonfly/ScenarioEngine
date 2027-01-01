@@ -63,9 +63,9 @@ namespace ScenarioEngine.Tests
             string lineIdBeforeTheRun = line.LineId;
             string spoken = null;
             List<ResolvedChoice> shownChoices = null;
-            _runner.OnDialogueRequested = (_, _, text, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                spoken = text;
+                spoken = request.Line;
                 return UniTask.CompletedTask;
             };
             _runner.OnChoiceRequested = (choices, _) =>
@@ -130,7 +130,7 @@ namespace ScenarioEngine.Tests
         public async Task DialogueText_ValueThatCannotBeWorkedOut_FailsTheLineAndStopsTheRun()
         {
             int shownLines = 0;
-            _runner.OnDialogueRequested = (_, _, _, _) =>
+            _runner.OnDialogueRequested = (_, _) =>
             {
                 shownLines++;
                 return UniTask.CompletedTask;
@@ -154,9 +154,9 @@ namespace ScenarioEngine.Tests
         public async Task SpeakerName_ShowsTheValueInTheDisplayNameOrTheIdWhenItIsEmpty(string name, string expectedSpeakerName)
         {
             string shownSpeakerName = null;
-            _runner.OnDialogueRequested = (_, speakerName, _, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                shownSpeakerName = speakerName;
+                shownSpeakerName = request.SpeakerName;
                 return UniTask.CompletedTask;
             };
             if (name != null) _runner.Blackboard.SetString("MCName", name);
@@ -172,7 +172,7 @@ namespace ScenarioEngine.Tests
         public async Task SpeakerName_ValueThatCannotBeWorkedOut_FailsTheLineBeforeItIsShown()
         {
             int shownLines = 0;
-            _runner.OnDialogueRequested = (_, _, _, _) =>
+            _runner.OnDialogueRequested = (_, _) =>
             {
                 shownLines++;
                 return UniTask.CompletedTask;

@@ -125,7 +125,7 @@ namespace ScenarioEngine.Tests
             SequencerState saved = await SaveAtLineAsync(root, "Checkpoint", 1);
             saved.SceneEffects.Add(new SavedSceneEffect { CommandTypeName = "Missing.Command, Missing.Assembly", Key = "Gone", Data = "x" });
             UniTaskCompletionSource checkpoint = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => checkpoint.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => checkpoint.Task.AttachExternalCancellation(ct);
             LogAssert.Expect(LogType.Warning, new Regex("skipped the saved scene effect 'Gone'"));
 
             Task<ScenarioRunResult> restored = _runner.RestoreStateAsync(saved).AsTask();
@@ -221,8 +221,8 @@ namespace ScenarioEngine.Tests
             UniTaskCompletionSource secondLine = new UniTaskCompletionSource();
             SoScenario root = NewScenario("Root", new CommandSetGameObject { Target = door, IsActive = false },
                 Line("First"), Line("Second"));
-            _runner.OnDialogueRequested = (_, _, line, ct) =>
-                (line == "First" ? firstLine : secondLine).Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (request, ct) =>
+                (request.Line == "First" ? firstLine : secondLine).Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
             GameObject twin = NewSceneObject("Door");
             LogAssert.Expect(LogType.Warning, new Regex("is left out of this save"));
@@ -284,7 +284,7 @@ namespace ScenarioEngine.Tests
             choice.Choices.Add(new ChoiceEntry { ChoiceId = "GoRight", Label = "Right", TargetType = ScenarioTargetType.SoScenario, SoScenarioId = "Right" });
             SoScenario root = NewScenario("Root", choice);
             _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
-            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
             ScenarioStateCaptureResult capture = null;
             _runner.OnDecisionRecorded += _ => capture = _runner.CaptureStateAsync().GetAwaiter().GetResult();
             await _runner.PlayScenarioAsync(root);
@@ -307,16 +307,16 @@ namespace ScenarioEngine.Tests
                 new CommandSetGameObject { Target = gate, IsActive = false }, Line("After"));
             ScenarioStateCaptureResult earlier = null;
             UniTaskCompletionSource after = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, line, ct) =>
+            _runner.OnDialogueRequested = (request, ct) =>
             {
-                if (line == "Before") earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
-                return line == "After" ? after.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
+                if (request.Line == "Before") earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
+                return request.Line == "After" ? after.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
             };
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
             Assert.That(gate.activeSelf, Is.False);
             bool gateActiveWhenRestored = false;
             UniTaskCompletionSource restoredLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) =>
+            _runner.OnDialogueRequested = (_, ct) =>
             {
                 gateActiveWhenRestored = gate.activeSelf;
                 return restoredLine.Task.AttachExternalCancellation(ct);
@@ -338,13 +338,13 @@ namespace ScenarioEngine.Tests
             SoScenario root = NewScenario("Root", Line("Before"),
                 new CommandSetGameObject { Target = gate, IsActive = false }, Line("After"));
             ScenarioStateCaptureResult earlier = null;
-            _runner.OnDialogueRequested = (_, _, line, ct) =>
+            _runner.OnDialogueRequested = (request, ct) =>
             {
-                if (line == "Before") earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
-                return line == "After" ? UniTask.Never(ct) : UniTask.CompletedTask;
+                if (request.Line == "Before") earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
+                return request.Line == "After" ? UniTask.Never(ct) : UniTask.CompletedTask;
             };
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
-            _runner.OnDialogueRequested = (_, _, _, ct) => UniTask.Never(ct);
+            _runner.OnDialogueRequested = (_, ct) => UniTask.Never(ct);
             GameObject twin = NewSceneObject("Gate");
             LogAssert.Expect(LogType.Warning, new Regex("keeps it for a later restore"));
 
@@ -463,7 +463,7 @@ namespace ScenarioEngine.Tests
             GameObject twin = NewSceneObject("Gate");
             LogAssert.Expect(LogType.Warning, new Regex("keeps it for a later restore"));
             UniTaskCompletionSource reachedSavedLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) =>
+            _runner.OnDialogueRequested = (_, ct) =>
             {
                 reachedSavedLine.TrySetResult();
                 return UniTask.Never(ct);
@@ -541,7 +541,7 @@ namespace ScenarioEngine.Tests
             _runner.SetCommandPreparer(preparer);
             SoScenario root = NewScenario("Root", new RecordingEffectCommand { RecordedKey = "kept" }, Line("Checkpoint"));
             UniTaskCompletionSource checkpoint = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => checkpoint.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => checkpoint.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
             preparer.Throws = true;
             LogAssert.Expect(LogType.Warning, new Regex("could not be prepared"));
@@ -626,7 +626,7 @@ namespace ScenarioEngine.Tests
                 new CallbackCommand((runner, ct) => runner.ExecuteNestedScenarioAsync(runner.Database.GetScenario("Child"), ct)),
                 Line("After"));
             UniTaskCompletionSource inside = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => inside.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => inside.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
 
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
@@ -721,9 +721,9 @@ namespace ScenarioEngine.Tests
         private SequencerState PlayPastTheFirstLineAndSaveThere(SoScenario root)
         {
             ScenarioStateCaptureResult earlier = null;
-            _runner.OnDialogueRequested = (_, _, line, ct) =>
+            _runner.OnDialogueRequested = (request, ct) =>
             {
-                if (line != "Before") return UniTask.Never(ct);
+                if (request.Line != "Before") return UniTask.Never(ct);
                 earlier = _runner.CaptureStateAsync(ct).GetAwaiter().GetResult();
                 return UniTask.CompletedTask;
             };
@@ -735,7 +735,7 @@ namespace ScenarioEngine.Tests
         private async Task RestoreAndStopAtTheSavedLineAsync(SequencerState saved)
         {
             UniTaskCompletionSource reachedSavedLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) =>
+            _runner.OnDialogueRequested = (_, ct) =>
             {
                 reachedSavedLine.TrySetResult();
                 return UniTask.Never(ct);
@@ -765,9 +765,9 @@ namespace ScenarioEngine.Tests
         {
             int seen = 0;
             UniTaskCompletionSource savedLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, shownLine, ct) =>
+            _runner.OnDialogueRequested = (request, ct) =>
             {
-                if (shownLine != line || ++seen != occurrence) return UniTask.CompletedTask;
+                if (request.Line != line || ++seen != occurrence) return UniTask.CompletedTask;
                 return savedLine.Task.AttachExternalCancellation(ct);
             };
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
@@ -780,9 +780,9 @@ namespace ScenarioEngine.Tests
 
         private UniTask<ScenarioRunResult> RestoreAndPlayEveryLineAsync(SequencerState saved)
         {
-            _runner.OnDialogueRequested = (_, _, shownLine, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                _played.Add(shownLine);
+                _played.Add(request.Line);
                 return UniTask.CompletedTask;
             };
             return _runner.RestoreStateAsync(saved);

@@ -120,9 +120,9 @@ namespace ScenarioEngine.Tests
 
         public UniTask<ScenarioRunResult> PlayRecordingVoiceAtEachLineAsync(IScenario scenario)
         {
-            Runner.OnDialogueRequested = (_, _, line, _) =>
+            Runner.OnDialogueRequested = (request, _) =>
             {
-                PlayedVoiceAtEachLine.Add($"{line}: {Player.CurrentLineVoiceKey ?? "-"}");
+                PlayedVoiceAtEachLine.Add($"{request.Line}: {Player.CurrentLineVoiceKey ?? "-"}");
                 return UniTask.CompletedTask;
             };
             return Runner.PlayScenarioAsync(scenario);
@@ -131,8 +131,8 @@ namespace ScenarioEngine.Tests
         public async Task<SequencerState> SaveAtLineAsync(IScenario root, string line)
         {
             UniTaskCompletionSource savedLine = new UniTaskCompletionSource();
-            Runner.OnDialogueRequested = (_, _, shownLine, ct) =>
-                shownLine == line ? savedLine.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
+            Runner.OnDialogueRequested = (request, ct) =>
+                request.Line == line ? savedLine.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
             Task<ScenarioRunResult> active = Runner.PlayScenarioAsync(root).AsTask();
             ScenarioStateCaptureResult capture = await Runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);

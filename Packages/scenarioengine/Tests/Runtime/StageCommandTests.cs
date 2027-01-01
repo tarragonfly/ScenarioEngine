@@ -189,7 +189,7 @@ namespace ScenarioEngine.Tests
         {
             AttachStage();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixCheckpoint", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -221,7 +221,7 @@ namespace ScenarioEngine.Tests
             AttachStage();
             _runner.Blackboard.SetInt("FixGold", 1);
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixCheckpoint", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -254,7 +254,7 @@ namespace ScenarioEngine.Tests
         {
             AttachStage();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixCheckpoint", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -282,7 +282,7 @@ namespace ScenarioEngine.Tests
         {
             AttachStage();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixCheckpoint", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -311,7 +311,7 @@ namespace ScenarioEngine.Tests
         public async Task Restore_KeepsTheSavedStageOnARunnerWithNoCharacterStage()
         {
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixStateOnly", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source,
@@ -320,7 +320,7 @@ namespace ScenarioEngine.Tests
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
             await _runner.StopScenarioAsync();
             await active;
-            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
 
             ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);
 
@@ -333,7 +333,7 @@ namespace ScenarioEngine.Tests
         {
             AttachStage();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixCheckpoint", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -382,7 +382,7 @@ namespace ScenarioEngine.Tests
             AttachStage();
             _runner.Blackboard.SetInt("FixGold", 1);
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixCheckpoint", Show("MIA", "Happy", "Left"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -518,7 +518,7 @@ namespace ScenarioEngine.Tests
         {
             AttachStage();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             NewScenario("FixAfterGoTo", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             SoScenario source = NewScenario("FixBeforeGoTo", Show("MIA", "Happy", "Left"),
                 new CommandGoToScenario { TargetScenarioId = "FixAfterGoTo" });
@@ -547,7 +547,7 @@ namespace ScenarioEngine.Tests
             AttachStage();
             new GameObject("Hat").transform.SetParent(_lookPrefab.transform);
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixHat", Show("MIA", "Happy", "Left"),
                 new CallbackCommand((runner, ct) => new CommandSetGameObject
                 {
@@ -575,7 +575,7 @@ namespace ScenarioEngine.Tests
             AttachStage();
             new GameObject("Hat").transform.SetParent(_lookPrefab.transform);
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixGoneHat", Show("MIA", "Happy", "Left"),
                 new CallbackCommand((runner, ct) => new CommandSetGameObject
                 {
@@ -603,7 +603,7 @@ namespace ScenarioEngine.Tests
             AttachStage();
             new GameObject("Hat").transform.SetParent(_lookPrefab.transform);
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             SoScenario source = NewScenario("FixRespawn", Show("MIA", "Happy", "Left"),
                 new CallbackCommand((runner, ct) => new CommandSetGameObject
                 {
@@ -762,7 +762,7 @@ namespace ScenarioEngine.Tests
         {
             UniTaskCompletionSource shownLine = new UniTaskCompletionSource();
             dialogue = shownLine;
-            _runner.OnDialogueRequested = (_, _, _, ct) => shownLine.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => shownLine.Task.AttachExternalCancellation(ct);
             List<CommandBase> withDialogue = new List<CommandBase>(commands)
             {
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" },

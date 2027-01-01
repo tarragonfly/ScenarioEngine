@@ -62,37 +62,36 @@ namespace ScenarioEngine
             return true;
         }
 
-        private bool TryFillLine(ScenarioRunner scenarioRunner, out string shownLine)
+        private bool TryFillLine(ScenarioRunner scenarioRunner, out string filledLine)
         {
-            if (scenarioRunner.TryFillPlaceholders(DialogueLine, out shownLine, out string error)) return true;
+            if (scenarioRunner.TryFillPlaceholders(DialogueLine, out filledLine, out string error)) return true;
             Fail($"Dialogue text \"{DialogueLine}\": {error}");
             return false;
         }
 
-        private bool TryFillSpeakerName(ScenarioRunner scenarioRunner, CharacterProfile speaker, out string shownName)
+        private bool TryFillSpeakerName(ScenarioRunner scenarioRunner, CharacterProfile speaker, out string filledName)
         {
-            if (!scenarioRunner.TryFillPlaceholders(speaker.DisplayName, out shownName, out string error))
+            if (!scenarioRunner.TryFillPlaceholders(speaker.DisplayName, out filledName, out string error))
             {
                 Fail($"Display name \"{speaker.DisplayName}\" of speaker '{speaker.Id}': {error}");
                 return false;
             }
 
-            if (string.IsNullOrWhiteSpace(shownName)) shownName = speaker.Id;
             return true;
         }
 
         public override async UniTask ExecuteAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
         {
             if (!TryResolveSpeaker(scenarioRunner, out CharacterProfile speaker)) return;
-            if (!TryFillSpeakerName(scenarioRunner, speaker, out string shownName)) return;
-            if (!TryFillLine(scenarioRunner, out string shownLine)) return;
+            if (!TryFillSpeakerName(scenarioRunner, speaker, out string filledName)) return;
+            if (!TryFillLine(scenarioRunner, out string filledLine)) return;
 
             ScenarioVoicePlayer voicePlayer = scenarioRunner.VoicePlayer;
             if (voicePlayer != null) await voicePlayer.StartLineAsync(this, speaker.Id, ct);
             if (voicePlayer != null && scenarioRunner.IsFastForwarding) voicePlayer.SkipLine(this);
             try
             {
-                await ShowLineAsync(scenarioRunner, speaker, shownName, shownLine, ct);
+                await ShowLineAsync(scenarioRunner, speaker, filledName, filledLine, ct);
             }
             finally
             {
@@ -100,15 +99,15 @@ namespace ScenarioEngine
             }
         }
 
-        private async UniTask ShowLineAsync(ScenarioRunner scenarioRunner, CharacterProfile speaker, string shownName,
-            string shownLine, CancellationToken ct)
+        private async UniTask ShowLineAsync(ScenarioRunner scenarioRunner, CharacterProfile speaker, string filledName,
+            string filledLine, CancellationToken ct)
         {
             if (scenarioRunner.OnDialogueRequested != null)
             {
                 scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Active);
                 try
                 {
-                    await RequestLineAsync(scenarioRunner, speaker, shownName, shownLine, ct);
+                    await RequestLineAsync(scenarioRunner, speaker, filledName, filledLine, ct);
                 }
                 finally
                 {
@@ -125,10 +124,22 @@ namespace ScenarioEngine
             }
         }
 
-        private static async UniTask RequestLineAsync(ScenarioRunner scenarioRunner, CharacterProfile speaker, string shownName,
-            string shownLine, CancellationToken ct)
+        private ScenarioDialogueRequest CreateTranslatedRequest(ScenarioRunner scenarioRunner, CharacterProfile speaker,
+            string filledName, string filledLine)
         {
-            UniTask lineRead = scenarioRunner.OnDialogueRequested.Invoke(speaker, shownName, shownLine, ct);
+            string shownName = scenarioRunner.FillTranslatedText(string.Empty, ScenarioTextIds.SpeakerNameId(speaker.Id),
+                speaker.DisplayName, filledName);
+            if (string.IsNullOrWhiteSpace(shownName)) shownName = speaker.Id;
+            string shownLine = scenarioRunner.FillTranslatedText(OwnerScenarioId, LineId, DialogueLine, filledLine);
+            return new ScenarioDialogueRequest(speaker, shownName, shownLine, OwnerScenarioId, LineId, DialogueLine);
+        }
+
+        private async UniTask RequestLineAsync(ScenarioRunner scenarioRunner, CharacterProfile speaker, string filledName,
+            string filledLine, CancellationToken ct)
+        {
+            ScenarioDialogueRequest request = CreateTranslatedRequest(scenarioRunner, speaker, filledName, filledLine);
+            ct.ThrowIfCancellationRequested();
+            UniTask lineRead = scenarioRunner.OnDialogueRequested.Invoke(request, ct);
             bool waitsForPlayer = !lineRead.Status.IsCompleted();
             await lineRead;
             if (waitsForPlayer && !scenarioRunner.IsFastForwarding) scenarioRunner.RestartGoToCountAfterPlayerWait();
@@ -137,14 +148,14 @@ namespace ScenarioEngine
         public override async UniTask ExecuteFastForwardAsync(ScenarioRunner scenarioRunner, CancellationToken ct)
         {
             if (!TryResolveSpeaker(scenarioRunner, out CharacterProfile speaker)) return;
-            if (!TryFillSpeakerName(scenarioRunner, speaker, out string shownName)) return;
-            if (!TryFillLine(scenarioRunner, out string shownLine)) return;
+            if (!TryFillSpeakerName(scenarioRunner, speaker, out string filledName)) return;
+            if (!TryFillLine(scenarioRunner, out string filledLine)) return;
 
             ScenarioVoicePlayer voicePlayer = scenarioRunner.VoicePlayer;
             if (voicePlayer != null) voicePlayer.SkipLine(this);
             if (scenarioRunner.OnDialogueRequested != null)
             {
-                await RequestLineAsync(scenarioRunner, speaker, shownName, shownLine, ct);
+                await RequestLineAsync(scenarioRunner, speaker, filledName, filledLine, ct);
             }
             else if (!scenarioRunner.AllowHeadlessFallback) Fail("Dialogue UI is unavailable during fast-forward.");
         }

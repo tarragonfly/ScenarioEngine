@@ -92,9 +92,9 @@ namespace ScenarioEngine.Tests
                 return UniTask.FromResult(0);
             };
             UniTaskCompletionSource firstLine = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, line, ct) =>
+            _runner.OnDialogueRequested = (request, ct) =>
             {
-                _played.Add(line);
+                _played.Add(request.Line);
                 return firstLine.Task.AttachExternalCancellation(ct);
             };
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
@@ -105,9 +105,9 @@ namespace ScenarioEngine.Tests
             await active;
             _played.Clear();
 
-            _runner.OnDialogueRequested = (_, _, line, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                _played.Add(line);
+                _played.Add(request.Line);
                 return UniTask.CompletedTask;
             };
             ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);
@@ -129,7 +129,7 @@ namespace ScenarioEngine.Tests
                 return UniTask.FromResult(0);
             };
             UniTaskCompletionSource afterChoice = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, line, ct) => line == "After choice"
+            _runner.OnDialogueRequested = (request, ct) => request.Line == "After choice"
                 ? afterChoice.Task.AttachExternalCancellation(ct)
                 : UniTask.CompletedTask;
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(root).AsTask();
@@ -139,9 +139,9 @@ namespace ScenarioEngine.Tests
             await _runner.StopScenarioAsync();
             await active;
 
-            _runner.OnDialogueRequested = (_, _, line, _) =>
+            _runner.OnDialogueRequested = (request, _) =>
             {
-                _played.Add(line);
+                _played.Add(request.Line);
                 return UniTask.CompletedTask;
             };
             ScenarioRunResult restored = await _runner.RestoreStateAsync(capture.State);

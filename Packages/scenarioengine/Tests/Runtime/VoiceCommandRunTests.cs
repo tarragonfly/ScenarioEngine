@@ -90,9 +90,9 @@ namespace ScenarioEngine.Tests
             SoScenario root = _scene.NewScenario("Root", Voice("Bell", keep: true), Line("A"), Line("Saved"));
             bool playingBeforeItEnded = false;
             SequencerState saved = null;
-            _scene.Runner.OnDialogueRequested = (_, _, line, ct) =>
+            _scene.Runner.OnDialogueRequested = (request, ct) =>
             {
-                if (line == "A")
+                if (request.Line == "A")
                 {
                     playingBeforeItEnded = _scene.Player.IsKeptVoicePlaying;
                     _scene.Player.AdvanceVoiceTime(1f);
@@ -134,10 +134,10 @@ namespace ScenarioEngine.Tests
                 if (index < 3) _scene.Runner.TriggerFastForward();
                 else _scene.Runner.StopFastForward();
             };
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                if (line == "A") keptPlayingWhileSkipping = _scene.Player.IsKeptVoicePlaying;
-                _heard.Add(Heard(line));
+                if (request.Line == "A") keptPlayingWhileSkipping = _scene.Player.IsKeptVoicePlaying;
+                _heard.Add(Heard(request.Line));
                 return UniTask.CompletedTask;
             };
 
@@ -260,9 +260,9 @@ namespace ScenarioEngine.Tests
                 : _scene.NewScenario("Root", Voice("First"), Line("A"), Line("B"));
             ScenarioRunOptions options = ScenarioRunOptions.CreatePreview(startIndex);
             options.PreviewStartMode = ScenarioPreviewStartMode.ReplaySetupToSelection;
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                _heard.Add(Heard(line));
+                _heard.Add(Heard(request.Line));
                 return UniTask.CompletedTask;
             };
 
@@ -286,7 +286,7 @@ namespace ScenarioEngine.Tests
             {
                 if (key == "Root.1" && second == null) second = _scene.Runner.PlayScenarioAsync(next).AsTask();
             };
-            _scene.Runner.OnDialogueRequested = (_, _, line, ct) => line == "B" ? lineB.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
+            _scene.Runner.OnDialogueRequested = (request, ct) => request.Line == "B" ? lineB.Task.AttachExternalCancellation(ct) : UniTask.CompletedTask;
 
             await _scene.Runner.PlayScenarioAsync(root);
             await UniTask.Yield();
@@ -303,9 +303,9 @@ namespace ScenarioEngine.Tests
             _scene = new VoiceTestScene(autoVoicing: false);
             AddClips("IntroGUIDE3");
             SoScenario root = _scene.NewScenario("Root", Line("A"), Voice("IntroGUIDE3"), Line("B"));
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                _heard.Add(Heard(line));
+                _heard.Add(Heard(request.Line));
                 return UniTask.CompletedTask;
             };
 
@@ -324,7 +324,7 @@ namespace ScenarioEngine.Tests
             loud.Volume = 1.5f;
             SoScenario root = _scene.NewScenario("Root", loud, Line("A"));
             float volume = -1f;
-            _scene.Runner.OnDialogueRequested = (_, _, _, _) =>
+            _scene.Runner.OnDialogueRequested = (_, _) =>
             {
                 volume = _scene.Player.LineSource.volume;
                 return UniTask.CompletedTask;
@@ -364,9 +364,9 @@ namespace ScenarioEngine.Tests
 
         private UniTask<ScenarioRunResult> PlayHearingEachLineAsync(IScenario scenario)
         {
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                _heard.Add(Heard(line));
+                _heard.Add(Heard(request.Line));
                 return UniTask.CompletedTask;
             };
             return _scene.Runner.PlayScenarioAsync(scenario);
@@ -375,9 +375,9 @@ namespace ScenarioEngine.Tests
         private UniTask<ScenarioRunResult> RestoreHearingEachLineAsync(SequencerState saved)
         {
             _heard.Clear();
-            _scene.Runner.OnDialogueRequested = (_, _, line, _) =>
+            _scene.Runner.OnDialogueRequested = (request, _) =>
             {
-                if (line == "Saved") _heard.Add(Heard(line));
+                if (request.Line == "Saved") _heard.Add(Heard(request.Line));
                 return UniTask.CompletedTask;
             };
             return _scene.Runner.RestoreStateAsync(saved);

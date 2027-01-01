@@ -50,9 +50,9 @@ namespace ScenarioEngine.Tests
             _runner.Database = _database;
             _runner.SetCommandPreparer(new EmptyCommandPreparer());
             _runner.OnScenarioStart += _started.Add;
-            _runner.OnDialogueRequested = (_, _, line, ct) =>
+            _runner.OnDialogueRequested = (request, ct) =>
             {
-                _shownLine = line;
+                _shownLine = request.Line;
                 _openLine = new UniTaskCompletionSource();
                 return _openLine.Task.AttachExternalCancellation(ct);
             };
@@ -250,7 +250,7 @@ namespace ScenarioEngine.Tests
         public async Task LineWhoseCallbackCompletesAtOnce_DoesNotRestartTheGoToCount()
         {
             SetGoToLimit(5);
-            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
             TextScenario loop = AddText("Loop", "NAR: Shown and gone\n@goto Loop");
             LogAssert.Expect(LogType.Error, new Regex(LimitError));
 

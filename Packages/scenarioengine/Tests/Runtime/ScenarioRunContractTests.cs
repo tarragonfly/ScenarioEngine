@@ -121,7 +121,7 @@ namespace ScenarioEngine.Tests
             SoScenario slow = NewScenarioInDatabase("FixSlow", new CallbackCommand((_, ct) => waiting.Task.AttachExternalCancellation(ct),
                 () => cleanup.Task));
             SoScenario target = NewScenarioInDatabase("FixTarget", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" });
-            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
             List<ScenarioRunResult> results = new List<ScenarioRunResult>();
             _runner.OnRunCompleted += results.Add;
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(slow).AsTask();
@@ -155,7 +155,7 @@ namespace ScenarioEngine.Tests
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
             SoScenario source = NewScenarioInDatabase("FixSave", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Fix" });
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
             _runner.Blackboard.SetInt("FixValue", 7);
             string runId = _runner.RunId;
@@ -255,7 +255,7 @@ namespace ScenarioEngine.Tests
             CommandChoice choice = Choice("DecisionEnd");
             SoScenario source = NewScenarioInDatabase("DecisionStart", choice);
             _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
@@ -279,7 +279,7 @@ namespace ScenarioEngine.Tests
         {
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             IScenario source = isTextScenario
                 ? NewTextScenarioInDatabase("OldName", "NAR: Checkpoint\n")
                 : NewScenarioInDatabase("OldName", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
@@ -306,7 +306,7 @@ namespace ScenarioEngine.Tests
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
             NewScenarioInDatabase("Second", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
             SoScenario first = NewScenarioInDatabase("First", new CommandGoToScenario { TargetScenarioId = "Second" });
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(first).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.State.InvocationCounts.Select(count => count.ScenarioId), Is.EquivalentTo(new[] { "First", "Second" }));
@@ -328,7 +328,7 @@ namespace ScenarioEngine.Tests
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
             SoScenario source = NewScenarioInDatabase("FixSave", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
             ScenarioStateCaptureResult saved = await _runner.CaptureStateAsync();
             SetSerializedField(_database, "_databaseIdentity", "ScenarioDatabase");
@@ -367,7 +367,7 @@ namespace ScenarioEngine.Tests
             _database.RecordRename("Intro", "Prologue");
             NewScenarioInDatabase("Prologue", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Prologue line" });
             SoScenario intro = NewScenarioInDatabase("Intro", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "New intro line" });
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(intro).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.State.SeenRenames.Select(rename => (rename.OldId, rename.NewId)), Is.EqualTo(new[] { ("Intro", "Prologue") }));
@@ -386,7 +386,7 @@ namespace ScenarioEngine.Tests
             AddNarrator();
             UniTaskCompletionSource advance = new UniTaskCompletionSource();
             SoScenario source = NewScenarioInDatabase("FixSave", new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" });
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             _database.AssignRandomIdentityIfMissing();
             _database.name = "Database";
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
@@ -445,7 +445,7 @@ namespace ScenarioEngine.Tests
             string madeChoiceId = "not called";
             _runner.OnChoiceMade += (choiceId, _) => madeChoiceId = choiceId;
             _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured));
@@ -474,7 +474,7 @@ namespace ScenarioEngine.Tests
 
             int dialogueCalls = 0;
             bool tailRan = false;
-            _runner.OnDialogueRequested = (_, _, _, _) =>
+            _runner.OnDialogueRequested = (_, _) =>
             {
                 dialogueCalls++;
                 return UniTask.CompletedTask;
@@ -563,7 +563,7 @@ namespace ScenarioEngine.Tests
             NewScenarioInDatabase("FixLeaf", Set("FixValue=9"));
             int selectedCalls = 0;
             int callbacks = 0;
-            _runner.OnDialogueRequested = (_, _, _, _) => { callbacks++; return UniTask.CompletedTask; };
+            _runner.OnDialogueRequested = (_, _) => { callbacks++; return UniTask.CompletedTask; };
             SoScenario root = NewScenarioInDatabase("FixPreview",
                 Set("FixValue=7"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Skip this" },
@@ -708,7 +708,7 @@ namespace ScenarioEngine.Tests
             choice.Choices[0].Assignments = Set("FixGold-=3; FixHasMap=true").Assignments;
             SoScenario source = NewScenarioInDatabase("FixMarket", Set("FixGold=10"), choice);
             _runner.OnChoiceRequested = (_, _) => UniTask.FromResult(0);
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
 
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
@@ -954,7 +954,7 @@ namespace ScenarioEngine.Tests
             SoScenario source = NewScenarioInDatabase("FixDice", Set("FixFirst = random(1, 1000)"),
                 new CommandTextDialogue { SpeakerId = "NAR", DialogueLine = "Checkpoint" },
                 Set("FixSecond = random(1, 1000)"));
-            _runner.OnDialogueRequested = (_, _, _, ct) => advance.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => advance.Task.AttachExternalCancellation(ct);
             var expected = new ScenarioRandom(5u);
             int firstRoll = expected.NextInt(1, 1000);
             int secondRoll = expected.NextInt(1, 1000);
@@ -994,7 +994,7 @@ namespace ScenarioEngine.Tests
             };
             SoScenario source = NewScenarioInDatabase("FixCheckpoint", commands.ToArray());
             UniTaskCompletionSource never = new UniTaskCompletionSource();
-            _runner.OnDialogueRequested = (_, _, _, ct) => never.Task.AttachExternalCancellation(ct);
+            _runner.OnDialogueRequested = (_, ct) => never.Task.AttachExternalCancellation(ct);
             Task<ScenarioRunResult> active = _runner.PlayScenarioAsync(source).AsTask();
             ScenarioStateCaptureResult capture = await _runner.CaptureStateAsync();
             Assert.That(capture.Status, Is.EqualTo(ScenarioCaptureStatus.Captured), capture.Message);
@@ -1005,7 +1005,7 @@ namespace ScenarioEngine.Tests
 
         private async Task<ScenarioRunResult> RestoreThroughCheckpointAsync(SequencerState saved)
         {
-            _runner.OnDialogueRequested = (_, _, _, _) => UniTask.CompletedTask;
+            _runner.OnDialogueRequested = (_, _) => UniTask.CompletedTask;
             return await _runner.RestoreStateAsync(saved);
         }
 

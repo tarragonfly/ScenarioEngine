@@ -112,12 +112,18 @@ public enum UnavailableChoiceBehavior
 public sealed class ResolvedChoice
 {
     public ChoiceEntry Source;
+    public string ScenarioId;
     public int SourceIndex;
     public bool IsEnabled;
     public string Label;
     public string UnavailableReason;
     public ScenarioConditionGroupEvaluation AvailabilityEvaluation;
+    internal string FilledSourceLabel;
 
+    public string LabelLineId => Source?.LabelLineId;
+    public string SourceLabel => Source?.Label;
+    public string UnavailableReasonLineId => Source?.UnavailableReasonLineId;
+    public string SourceUnavailableReason => Source?.UnavailableReason;
     public string ChoiceId => Source?.ChoiceId;
     public string TargetId => Source?.ResolvedTargetId;
 }
@@ -180,7 +186,7 @@ public class CommandChoice : CommandBase
         ResolvedChoice resolved = visibleChoices[selectedIndex];
         if (!resolved.IsEnabled)
         {
-            Fail($"choice '{resolved.Label}' is disabled and cannot be selected.");
+            Fail($"choice '{resolved.FilledSourceLabel}' is disabled and cannot be selected.");
             return;
         }
 
@@ -244,6 +250,8 @@ public class CommandChoice : CommandBase
         scenarioRunner.SetCheckpoint(this, ScenarioCommandPhase.Active);
         try
         {
+            foreach (ResolvedChoice choice in visibleChoices) TranslateChoiceTexts(scenarioRunner, choice);
+            ct.ThrowIfCancellationRequested();
             UniTask<int> pick = scenarioRunner.OnChoiceRequested.Invoke(visibleChoices, ct);
             bool waitsForPlayer = !pick.Status.IsCompleted();
             selectedIndex = await pick;
@@ -315,6 +323,7 @@ public class CommandChoice : CommandBase
             ResolvedChoice choice = new ResolvedChoice
             {
                 Source = entry,
+                ScenarioId = OwnerScenarioId,
                 SourceIndex = choiceIndex,
                 IsEnabled = enabled,
                 AvailabilityEvaluation = evaluation,
@@ -341,6 +350,7 @@ public class CommandChoice : CommandBase
             return false;
         }
 
+        choice.FilledSourceLabel = choice.Label;
         if (choice.IsEnabled) return true;
         if (!scenarioRunner.TryFillPlaceholders(entry.UnavailableReason, out choice.UnavailableReason, out error))
         {
@@ -349,6 +359,18 @@ public class CommandChoice : CommandBase
         }
 
         return true;
+    }
+
+    private void TranslateChoiceTexts(ScenarioRunner scenarioRunner, ResolvedChoice choice)
+    {
+        string shownLabel = scenarioRunner.FillTranslatedText(OwnerScenarioId, choice.LabelLineId, choice.SourceLabel, choice.Label);
+        if (string.IsNullOrWhiteSpace(shownLabel) && !string.IsNullOrWhiteSpace(choice.Label))
+            scenarioRunner.LogTranslationError(OwnerScenarioId, choice.LabelLineId, "It shows no text, because the values in it are empty.");
+        else choice.Label = shownLabel;
+
+        if (choice.IsEnabled || !ScenarioTextIds.HasReasonText(choice.Source)) return;
+        choice.UnavailableReason = scenarioRunner.FillTranslatedText(OwnerScenarioId, choice.UnavailableReasonLineId,
+            choice.SourceUnavailableReason, choice.UnavailableReason);
     }
 
     private static int FindFirstEnabledChoice(IReadOnlyList<ResolvedChoice> choices)

@@ -13,7 +13,7 @@ namespace ScenarioEngine.Editor
 {
     public static class ScenarioProductionExport
     {
-        public const string FormatVersion = "6";
+        public const string FormatVersion = "7";
 
         [MenuItem("Tools/Scenario Engine/Export Production Reports")]
         public static void ExportFromMenu()
@@ -101,6 +101,7 @@ namespace ScenarioEngine.Editor
             }
 
             ProductionReports reports = new ProductionReports();
+            AppendSpeakerNames(reports.Lines, index.ValidationInputs.Cast);
             List<ScenarioProjectIndexEntry> entries = new List<ScenarioProjectIndexEntry>(index.Entries);
             entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.ScenarioId, right.ScenarioId));
             foreach (ScenarioProjectIndexEntry entry in entries)
@@ -138,13 +139,14 @@ namespace ScenarioEngine.Editor
                         "\n\nSorted by scenario ID (ordinal); script/line rows retain authored command/choice order. No timestamps. UTF-8 without BOM.\n" +
                         "Reference rows sort by source, command, target, edge kind and label. Locations refer to the source of the edge.\n" +
                         "CSV uses quoted fields and LF records. Import columns as text. Command indices are zero-based.\n" +
-                        "line_id is never a command index. Rows with the same scenario, kind and Content line_id have identical text and share one ID.\n" +
+                        "line_id is never a command index. Rows with the same scenario, kind and Content line_id share one ID. Their texts are the same or differ only inside {...}.\n" +
                         "id_mode is Content for IDs calculated from the text and Stable for explicit permanent IDs. A Content ID hashes the text with each {...} placeholder as {}, without the speaker, so it changes when that text changes.\n" +
+                        "SpeakerName rows come first in lines.csv, one per character, with the display name as text. Their line_id is ~n. and the character ID. scenario and command_index are empty, and id_mode is Stable.\n" +
                         "Counts use whitespace-delimited source tokens, including markup; not locale-aware linguistic counts.\n" +
                         "characters.csv gives speaker usage/counts by scenario. Choice labels have no speaker. Reasons are not counted as dialogue.\n" +
                         "Candidates only have no incoming scenario edges; external entry points are not modeled.\n" +
                         "voice.csv has one row per dialogue line and per kept voice, sorted by speaker, scenario ID and step. voicing is command (@voice key), auto (autovoicing key), silent (@voice none), kept (@voice keep:true) or not voiced. status is has clip, no clip, new line (needs voice and has no key), text changed (the clip was linked for other text or another speaker), not needed (silent, a never-voiced speaker, or no letters or digits) or game loader (clips come from the game's loader).\n" +
-                        "Localization: Deferred With Preparation. Source-language review only; no translation import.\n" +
+                        "Translation: ScenarioRunner.FindTranslatedText gets the scenario, line_id and text columns of a lines.csv row and returns the translated text. Stable IDs repeat in other scenarios, so key a table on scenario and line_id. There is no import of translated files.\n" +
                         "Reports are disposable; authoritative content remains .scn and SoScenario assets.\n"
                 };
             }
@@ -158,6 +160,13 @@ namespace ScenarioEngine.Editor
             public int DialogueWords;
             public int ChoiceWords;
             public readonly SortedDictionary<string, int[]> SpeakerUsage = new SortedDictionary<string, int[]>(StringComparer.Ordinal);
+        }
+
+        private static void AppendSpeakerNames(StringBuilder lines, ScenarioCastFacts cast)
+        {
+            foreach (KeyValuePair<string, string> character in cast.DisplayNames)
+                Row(lines, "", "", "", "", ScenarioTextIds.SpeakerNameKind, ScenarioTextIds.SpeakerNameId(character.Key), "",
+                    character.Key, character.Value, "", "", "", "Stable");
         }
 
         private static bool TryAppendScenario(ProductionReports reports, ScenarioProjectIndex index,

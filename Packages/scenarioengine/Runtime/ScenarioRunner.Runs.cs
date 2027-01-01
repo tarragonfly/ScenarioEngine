@@ -870,6 +870,7 @@ namespace ScenarioEngine
             _usedPreviewDecisions.Clear();
             _traceHistory.Clear();
             _decisionHistory.Clear();
+            _textsWithLoggedTranslationError.Clear();
             _scenarioInvocationCounts.Clear();
             _savedPickedChoiceTargetId = null;
             WasCancelled = false;

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `ScenarioRunner.FindTranslatedText` is an optional lookup for translated text. It gets the scenario ID, the text ID and the source text with its placeholders unfilled, and returns the translated text. The runner fills the placeholders in it and shows it for dialogue lines, choice labels, reasons of disabled choices and speaker names. The README has an example under Translation.
+  - The source text is shown when the lookup returns null, an empty string or only whitespace. It is also shown when the translation can't be filled or uses an unknown variable, when the lookup throws and when a translated choice label is empty after filling, and the runner logs one error per text and run.
+  - A speaker name has the ID `~n.` followed by the character ID, which `ScenarioTextIds.SpeakerNameId(characterId)` returns. It belongs to no scenario, and its scenario ID is empty.
+  - Saves, text IDs, voice keys, runner events and Logic Preview use the source text.
+  - Breaking: `ScenarioRunner.OnDialogueRequested` is `Func<ScenarioDialogueRequest, CancellationToken, UniTask>`. The request has `Speaker`, `SpeakerName`, `Line`, `ScenarioId`, `LineId` and `SourceLine`. In 0.5.0 the callback took the speaker, the shown name and the shown line as separate arguments.
+  - `ResolvedChoice` has `ScenarioId`, `LabelLineId`, `SourceLabel`, `UnavailableReasonLineId` and `SourceUnavailableReason`.
+  - Production reports use format version 7. `lines.csv` starts with a `SpeakerName` row for each character, with an empty `scenario` and `command_index`.
 - `@goto`, `@branch` and `@choice` can jump back to a scenario the run already played, and so can their asset scenario commands. In 0.5.0 such a run failed with "Circular GoTo detected". The README has an example under Loops.
   - Validation reports `SCN-CYCLE` only for a cycle that contains a nest command, a `@choice` with `nest:true` or a play-text command. The message lists the cycle and names the nest link.
   - Breaking: `ScenarioRunner.MaxFlowTransitionsPerRun` is now `MaxGoTosBetweenPlayerWaits`, and `DefaultMaxFlowTransitionsPerRun` is now `DefaultMaxGoTosBetweenPlayerWaits`. The Inspector field is Max Go Tos Between Player Waits. Scenes and prefabs keep their saved value, and the default is still 10000.

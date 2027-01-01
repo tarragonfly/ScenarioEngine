@@ -322,6 +322,27 @@ namespace ScenarioEngine.Editor.Tests
         }
 
         [Test]
+        public void Reports_ListEveryTextTheLookupGetsWithItsScenarioIdAndSource()
+        {
+            CharacterCast cast = TestCharacterCasts.With(new CharacterRecord("SMITH", "Smith of {Town}"), new CharacterRecord("NAR", ""));
+            _created.Add(cast);
+            ScenarioProjectIndex index = new ScenarioProjectIndex();
+            index.Entries.Add(Entry("Market", ScenarioSourceKind.TextScenario, ScenarioTextParser.ParseDocument(
+                "SMITH: Hello {Town}.|#1|\n@choice \"Buy|#2|\" Market if:\"Gold > 9\" reason:\"Needs gold|#3|\"", "Market").Commands));
+            index.ValidationInputs.Cast.CopyFrom(ScenarioCastFacts.Collect(cast, "Assets/Characters.asset", new List<ScenarioDiagnostic>()));
+
+            Assert.That(ScenarioProductionExport.TryGenerate(index, out SortedDictionary<string, string> reports, out string error), Is.True, error);
+
+            string[] rows = reports["lines.csv"].TrimEnd('\n').Split('\n');
+            Assert.That(rows, Has.Length.EqualTo(6));
+            Assert.That(rows[1], Is.EqualTo("\"7\",\"\",\"\",\"\",\"\",\"SpeakerName\",\"~n.NAR\",\"\",\"NAR\",\"NAR\",\"\",\"\",\"\",\"Stable\""));
+            Assert.That(rows[2], Is.EqualTo("\"7\",\"\",\"\",\"\",\"\",\"SpeakerName\",\"~n.SMITH\",\"\",\"SMITH\",\"Smith of {Town}\",\"\",\"\",\"\",\"Stable\""));
+            Assert.That(rows[3], Does.Contain("\"Market\",").And.Contain("\"Dialogue\",\"1\",").And.Contain("\"Hello {Town}.\""));
+            Assert.That(rows[4], Does.Contain("\"ChoiceLabel\",\"2\",").And.Contain("\"Buy\""));
+            Assert.That(rows[5], Does.Contain("\"ChoiceReason\",\"3\",").And.Contain("\"Needs gold\""));
+        }
+
+        [Test]
         public void Reports_MixedSourcesAreDeterministicAndEscapeProse()
         {
             ScenarioProjectIndex index = new ScenarioProjectIndex();
@@ -474,17 +495,17 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(reports["voice.csv"].Split('\n'), Is.EqualTo(new[]
             {
                 "format_version,scenario,path,step,source_line,speaker,voice_key,voicing,status,text,words",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"8\",\"\",\"\",\"Rain\",\"kept\",\"has clip\",\"\",\"0\"",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"1\",\"\",\"GUIDE\",\"IntroGUIDE3\",\"command\",\"has clip\",\"Command line.\",\"2\"",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"2\",\"\",\"GUIDE\",\"Intro.3\",\"auto\",\"has clip\",\"Auto line.\",\"2\"",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"3\",\"\",\"GUIDE\",\"Intro.4\",\"auto\",\"no clip\",\"Missing clip.\",\"2\"",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"5\",\"\",\"GUIDE\",\"\",\"silent\",\"not needed\",\"Quiet.\",\"1\"",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"7\",\"\",\"GUIDE\",\"Intro.8\",\"auto\",\"text changed\",\"New text.\",\"2\"",
-                "\"6\",\"Tavern\",\"Assets/Tavern\",\"0\",\"1\",\"GUIDE\",\"Tavern.1\",\"auto\",\"no clip\",\"Hello there.\",\"2\"",
-                "\"6\",\"Intro\",\"Assets/Intro\",\"6\",\"\",\"NAR\",\"Intro.7\",\"auto\",\"not needed\",\"Narration.\",\"1\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"8\",\"\",\"\",\"Rain\",\"kept\",\"has clip\",\"\",\"0\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"1\",\"\",\"GUIDE\",\"IntroGUIDE3\",\"command\",\"has clip\",\"Command line.\",\"2\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"2\",\"\",\"GUIDE\",\"Intro.3\",\"auto\",\"has clip\",\"Auto line.\",\"2\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"3\",\"\",\"GUIDE\",\"Intro.4\",\"auto\",\"no clip\",\"Missing clip.\",\"2\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"5\",\"\",\"GUIDE\",\"\",\"silent\",\"not needed\",\"Quiet.\",\"1\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"7\",\"\",\"GUIDE\",\"Intro.8\",\"auto\",\"text changed\",\"New text.\",\"2\"",
+                "\"7\",\"Tavern\",\"Assets/Tavern\",\"0\",\"1\",\"GUIDE\",\"Tavern.1\",\"auto\",\"no clip\",\"Hello there.\",\"2\"",
+                "\"7\",\"Intro\",\"Assets/Intro\",\"6\",\"\",\"NAR\",\"Intro.7\",\"auto\",\"not needed\",\"Narration.\",\"1\"",
                 string.Empty,
             }));
-            Assert.That(reports["README.md"], Does.Contain("Format version: 6").And.Contain("voice.csv"));
+            Assert.That(reports["README.md"], Does.Contain("Format version: 7").And.Contain("voice.csv"));
         }
 
         [Test]
