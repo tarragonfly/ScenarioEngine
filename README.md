@@ -374,8 +374,9 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
 |---|---|
 | `Packages/scenarioengine` | The package |
 | `Assets/Basic Dialogue` | The sample, copied to `Samples~` by `Tools/Copy-Sample.ps1` |
+| `Assets/Basic Dialogue PlayMode Tests` | A PlayMode test that plays the sample to its choice, saves, restores the save and finishes the run, not part of the package |
 | `Assets/WorkspaceBench` | Stress scenarios and timing for the editor, not part of the package |
-| `Tools/Test-Package.ps1` | Runs the EditMode tests in batch mode and fails when `Samples~` is out of date |
+| `Tools/Test-Package.ps1` | Runs the EditMode and PlayMode tests in batch mode and fails when `Samples~` is out of date. With `-Player` it also runs the PlayMode test in a Windows IL2CPP player at Managed Stripping Level High |
 
 ## License
 

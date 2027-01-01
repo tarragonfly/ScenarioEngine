@@ -1,0 +1,22 @@
+{
+    "name": "ScenarioEngine.Samples.BasicDialogue.PlayModeTests",
+    "rootNamespace": "ScenarioEngine.Samples.BasicDialogue.PlayModeTests",
+    "references": [
+        "ScenarioEngine",
+        "UniTask",
+        "UnityEngine.TestRunner",
+        "TarragonFly.Analyzers.Scope"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "testAssemblies": true
+}
