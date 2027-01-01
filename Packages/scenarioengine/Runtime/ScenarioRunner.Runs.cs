@@ -124,8 +124,8 @@ namespace ScenarioEngine
             };
             SequencerState state = savedState?.Clone();
             ScenarioSaveStateValidator saveStateValidator = new ScenarioSaveStateValidator(Database);
-            if (!saveStateValidator.TryValidateRenameLog(state, out string renameLogError))
-                return UniTask.FromResult(RejectOperation(null, -1, "restore", renameLogError));
+            if (!saveStateValidator.TryValidateSeenRenames(state, out string seenRenamesError))
+                return UniTask.FromResult(RejectOperation(null, -1, "restore", seenRenamesError));
             FollowScenarioRenames(state);
             if (!_gameSaveMigrations.TryMigrate(state, GameVersion, Database, out string migrationError))
                 return UniTask.FromResult(RejectOperation(null, -1, "restore", migrationError));
@@ -236,17 +236,17 @@ namespace ScenarioEngine
 
         private void FollowScenarioRenames(SequencerState state)
         {
-            int renamesSeen = state.RenamesSeenAtSave;
+            Database.TryMatchSeenRenames(state.SeenRenames, out bool[] seenLogEntries, out _);
             string FollowTarget(string id)
             {
-                string renamedId = Database.FindRenamedId(id, renamesSeen, out bool idTaken);
+                string renamedId = Database.FindRenamedId(id, seenLogEntries, out bool idTaken);
                 return idTaken ? ScenarioCommandFingerprints.RemovedScenarioPart : renamedId;
             }
 
             foreach (ScenarioFrame frame in state.CallStack ?? new List<ScenarioFrame>())
             {
                 if (frame == null) continue;
-                frame.ScenarioId = Database.FindRenamedId(frame.ScenarioId, renamesSeen, out frame.SavedScenarioReplaced);
+                frame.ScenarioId = Database.FindRenamedId(frame.ScenarioId, seenLogEntries, out frame.SavedScenarioReplaced);
                 frame.CommandFingerprint = ScenarioCommandFingerprints.MapScenarioIds(frame.CommandFingerprint, FollowTarget);
                 frame.FingerprintsBefore = frame.FingerprintsBefore?.ConvertAll(fingerprint =>
                     ScenarioCommandFingerprints.MapScenarioIds(fingerprint, FollowTarget));
@@ -254,15 +254,15 @@ namespace ScenarioEngine
                     ScenarioCommandFingerprints.MapScenarioIds(fingerprint, FollowTarget));
             }
 
-            if (state.InvocationCounts != null) state.InvocationCounts = FollowInvocationCountRenames(state.InvocationCounts, renamesSeen);
+            if (state.InvocationCounts != null) state.InvocationCounts = FollowInvocationCountRenames(state.InvocationCounts, seenLogEntries);
             foreach (ScenarioDecision decision in state.DecisionHistory ?? new List<ScenarioDecision>())
             {
                 if (decision == null) continue;
-                decision.ScenarioId = Database.FindRenamedId(decision.ScenarioId, renamesSeen, out decision.SavedScenarioReplaced);
-                decision.TargetScenarioId = Database.FindRenamedId(decision.TargetScenarioId, renamesSeen, out _);
+                decision.ScenarioId = Database.FindRenamedId(decision.ScenarioId, seenLogEntries, out decision.SavedScenarioReplaced);
+                decision.TargetScenarioId = Database.FindRenamedId(decision.TargetScenarioId, seenLogEntries, out _);
             }
 
-            state.PickedChoiceTargetId = Database.FindRenamedId(state.PickedChoiceTargetId, renamesSeen,
+            state.PickedChoiceTargetId = Database.FindRenamedId(state.PickedChoiceTargetId, seenLogEntries,
                 out state.PickedTargetReplaced);
             foreach (ScenarioFrame frame in state.CallStack ?? new List<ScenarioFrame>())
                 if (frame != null) frame.SavedScenarioReplaced |= NamesAnotherAsset(frame.ScenarioId, frame.ScenarioAssetGuid);
@@ -276,7 +276,7 @@ namespace ScenarioEngine
             return !string.IsNullOrEmpty(currentAssetGuid) && currentAssetGuid != savedAssetGuid;
         }
 
-        private List<ScenarioInvocationCount> FollowInvocationCountRenames(List<ScenarioInvocationCount> counts, int renamesSeen)
+        private List<ScenarioInvocationCount> FollowInvocationCountRenames(List<ScenarioInvocationCount> counts, bool[] seenLogEntries)
         {
             List<ScenarioInvocationCount> result = new List<ScenarioInvocationCount>(counts.Count);
             foreach (ScenarioInvocationCount count in counts)
@@ -287,7 +287,7 @@ namespace ScenarioEngine
                     continue;
                 }
 
-                string id = Database.FindRenamedId(count.ScenarioId, renamesSeen, out bool idTaken);
+                string id = Database.FindRenamedId(count.ScenarioId, seenLogEntries, out bool idTaken);
                 if (!idTaken) result.Add(new ScenarioInvocationCount { ScenarioId = id, Count = count.Count });
             }
 
@@ -784,8 +784,7 @@ namespace ScenarioEngine
                 PickedChoiceTargetAssetGuid = _checkpointPhase == ScenarioCommandPhase.Completed
                     ? Database.FindScenarioAssetGuid(_checkpointPickedTargetId)
                     : null,
-                RenamesSeenAtSave = Database.RenamedScenarios.Count,
-                RenameLogDigest = Database.DigestOfRenames(Database.RenamedScenarios.Count),
+                SeenRenames = Database.RenamedScenarios.Select(rename => rename?.Clone()).ToList(),
                 DatabaseIdentity = Database == null ? null : Database.DatabaseIdentity,
             };
             return UniTask.FromResult(new ScenarioStateCaptureResult(ScenarioCaptureStatus.Captured, state, null));

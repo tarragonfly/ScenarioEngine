@@ -113,8 +113,7 @@ namespace ScenarioEngine
         public ScenarioCommandPhase CommandPhase = ScenarioCommandPhase.Active;
         public string PickedChoiceTargetId;
         public string PickedChoiceTargetAssetGuid;
-        public int RenamesSeenAtSave;
-        public string RenameLogDigest;
+        public List<RenamedScenario> SeenRenames;
 
         [NonSerialized] internal bool PickedTargetReplaced;
 
@@ -130,6 +129,7 @@ namespace ScenarioEngine
             copy.InvocationCounts = InvocationCounts?.ConvertAll(count => count?.Clone());
             copy.DecisionHistory = DecisionHistory?.ConvertAll(decision => decision?.Clone());
             copy.SceneEffects = SceneEffects?.ConvertAll(effect => effect?.Clone());
+            copy.SeenRenames = SeenRenames?.ConvertAll(rename => rename?.Clone());
             return copy;
         }
     }

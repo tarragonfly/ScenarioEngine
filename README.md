@@ -291,6 +291,8 @@ Each save records two release versions:
 - `EngineVersion`: the Scenario Engine package version that wrote it, `ScenarioEngineRelease.Version`.
 - `GameVersion`: `runner.GameVersion`, which is `Application.version` unless game code sets it. It has to be numbers separated by dots, like `1.4.2`. Versions compare number by number: `1.10` comes after `1.9`, and `1.2` equals `1.2.0`. `CaptureStateAsync` returns `NotSaveableNow` for any other version.
 
+It also records the entries of the scenario database's rename log in `SeenRenames`. Restore follows only the log entries that the save hasn't seen, and rejects a save that has seen a rename the log doesn't have.
+
 Register a migration step for each game release that changes what saves hold:
 
 ```csharp
@@ -302,7 +304,7 @@ runner.AddSaveMigration("1.4", isCompatible: false, save =>
 });
 ```
 
-Restore runs the steps after the save's game version, up to the current one, in version order. They run after the engine format upgrades and after the renames recorded by the rename tool are replayed. `MapScenarioId` takes scenario IDs as they are after those renames. A release that doesn't change what saves hold needs no step.
+Restore runs the steps after the save's game version, up to the current one, in version order. They run after the engine format upgrades and after restore has followed the renames the save hasn't seen. `MapScenarioId` takes scenario IDs as they are after those renames. A release that doesn't change what saves hold needs no step.
 
 - `save.Blackboard` holds the saved variables with their written flags. `save.SavedGameVersion` is the version the save was written with.
 - `RenameVariable` keeps the variable's written flag.
@@ -317,7 +319,7 @@ A save from a newer game version loads in an older game when the older game's ve
 - scene effects of command types that the older game doesn't have stay in the next save;
 - the next save keeps the newer game version and its `OldestGameVersionThatLoads` until the runner's blackboard is cleared, for example with `ResetBlackboard` for a new game.
 
-A save from a newer Scenario Engine release loads the same way against `OldestEngineVersionThatLoads`, and `TryReadJson` ignores fields this release doesn't know. Saves from 0.2.0 and earlier have no `EngineVersion` and are rejected.
+A save from a newer Scenario Engine release loads the same way against `OldestEngineVersionThatLoads`, and `TryReadJson` ignores fields this release doesn't know. Saves from 0.5.0 and earlier don't load. `TryReadJson` rejects those from 0.2.0 and earlier, which have no `EngineVersion`, and `RestoreStateAsync` rejects the later ones, which have no `SeenRenames`.
 
 `SequencerState.DecisionHistory` and `ScenarioRunner.DecisionHistory` hold the latest pick of each choice command, the newest pick last. `VisitOrdinal` is the number of earlier picks at the same command. Subscribe to `ScenarioRunner.OnDecisionRecorded`, which fires for every pick, to record the whole sequence. The history doesn't say which options of a menu the player already picked on earlier passes. For that, set a variable on the option, such as `set:"AskedAboutThePlace=true"`.
 
@@ -357,10 +359,27 @@ It exits with 0 when validation reports no errors, and with 1 when it reports er
 1. In the database's YAML, take either side for `_soScenarios`, `_textScenarios`, `_scenarioAssetGuids`, `InferredVariables` and `Characters`. Validation regenerates them.
 2. Keep the `Voices` value that points to your voice library. Validation doesn't set it.
 3. Keep the `_databaseIdentity` of your released builds. Restore rejects every save made with another value. Don't resolve the conflict by recreating the asset, which gets a new identity.
-4. Merge `_renamedScenarios` by hand. A save stores how many entries it has seen and a digest of them in order, and restore rejects the save when those entries differ.
-   - Put the entries of released builds first, in their released order, then the other branch's new entries in their order. Two released builds with different entries at the same position can't both keep their saves.
-   - Add a rename that both sides have only once.
-   - If both branches renamed the same scenario, keep one new ID and only its entry, and point the other branch's references at it.
+4. Merge `_renamedScenarios` by hand. Restore rejects a save that has seen an entry the log no longer has.
+   - Keep every entry from both sides, with its own `OldId` and `NewId`. When two entries share one of these lines, Git puts the conflict markers inside the entry, and accepting both sides merges the two entries into one.
+   - Add a rename that both branches made only once.
+   - Order matters only between entries that share an ID. Keep each branch's own entries in their order. When entries of both branches name the same ID, don't sort them by date: put all entries of one branch that name it before those of the other. The branch whose scenario has that ID after the merge goes last.
+   - If one branch renamed a scenario and the other branch gave its old ID to another scenario, put the entry with that ID as `OldId` first.
+   - If both branches gave the same ID to different scenarios, give one of the two another ID. Put its entry first, then a new entry from the shared ID to its other ID, then the entry of the scenario that keeps the shared ID.
+     - If one of the two was created with the shared ID, give that one the other ID. It has only the new entry, which goes first.
+     - If both were created with the shared ID, saves from the branch whose scenario keeps it count that scenario as removed.
+   - If both branches renamed the same scenario, choose the ID to keep and point the other branch's references at it. Put the other branch's entry first, then a new entry that renames the scenario back to its old ID, then the entry with the ID you keep. Saves from both branches load, and so do saves from before both renames. For `Intro`, renamed to `Prologue` in one branch and to `Opening` in the other, with `Opening` as the ID to keep:
+
+     ```yaml
+     _renamedScenarios:
+     - OldId: Intro
+       NewId: Prologue
+     - OldId: Prologue
+       NewId: Intro
+     - OldId: Intro
+       NewId: Opening
+     ```
+
+     If the other branch renamed the scenario more than once, put all its entries first and rename the scenario back from its last ID. If its last ID is the old ID, leave out the new entry.
 5. Run **Tools > Scenario Engine > Validate All Scenarios**. Fix any errors and run it again: the database is updated only when validation passes.
 
 ## Sample
@@ -402,7 +421,7 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
 | `Assets/Basic Dialogue` | The sample, copied to `Samples~` by `Tools/Copy-Sample.ps1` |
 | `Assets/Basic Dialogue PlayMode Tests` | A PlayMode test that plays the sample to its choice, saves, restores the save and finishes the run, not part of the package |
 | `Assets/WorkspaceBench` | Stress scenarios and timing for the editor, not part of the package |
-| `Tools/Test-Package.ps1` | Runs the EditMode and PlayMode tests in batch mode and fails when `Samples~` is out of date. With `-Player` it also runs the PlayMode test in a Windows IL2CPP player at Managed Stripping Level High |
+| `Tools/Test-Package.ps1` | Runs the EditMode and PlayMode tests in batch mode and fails when `Samples~` is out of date. With `-Player` it also runs the PlayMode tests in a Windows IL2CPP player at Managed Stripping Level High |
 
 ## License
 

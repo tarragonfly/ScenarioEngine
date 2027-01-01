@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 using Cysharp.Threading.Tasks;
@@ -356,7 +357,7 @@ namespace ScenarioEngine.Tests
             SequencerState saved = await SaveAtLineAsync(root, "Saved");
 
             ScenarioRunner olderGame = NewOlderGameRunner("1.2.5");
-            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("needs game version 1.3 or later"));
+            LogAssert.Expect(LogType.Error, new Regex("needs game version 1.3 or later"));
             ScenarioRunResult rejected = await olderGame.RestoreStateAsync(saved);
 
             Assert.That(rejected.Status, Is.EqualTo(ScenarioRunStatus.Failed));
@@ -370,7 +371,7 @@ namespace ScenarioEngine.Tests
             SequencerState saved = await SaveAtLineAsync(root, "Saved");
             _runner.GameVersion = "1.1";
             _runner.AddSaveMigration("1.1", true, _ => throw new InvalidOperationException("Fix"));
-            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("migration to game version 1.1 failed"));
+            LogAssert.Expect(LogType.Error, new Regex("migration to game version 1.1 failed"));
 
             ScenarioRunResult rejected = await _runner.RestoreStateAsync(saved);
 
@@ -404,18 +405,37 @@ namespace ScenarioEngine.Tests
         }
 
         [TestCase("0.2.0")]
-        public async Task SampleSaveFromEngineRelease_LoadsAndResumesAtItsSavedLine(string engineVersion)
+        [TestCase("0.5.0")]
+        public async Task SampleSaveWithoutSeenRenames_IsReadButRejectedByRestore(string engineVersion)
         {
             string json = File.ReadAllText(Path.Combine(SampleSaveFolder, $"save-engine-{engineVersion}.json"));
             AddSampleScenario();
+            _database.RecordRename("Crossing", "Ferry");
+            LogAssert.Expect(LogType.Error, new Regex("no record of the scenario renames it has seen"));
 
             Assert.That(SequencerState.TryReadJson(json, out SequencerState read, out string error), Is.True, error);
-            ScenarioRunResult restored = await RestoreAndPlayEveryLineAsync(read);
+            ScenarioRunResult rejected = await RestoreAndPlayEveryLineAsync(read);
 
-            Assert.That(restored.Status, Is.EqualTo(ScenarioRunStatus.Completed), restored.Message);
-            Assert.That(_played, Is.EqualTo(new[] { "The bridge is out.", "We take the ferry." }));
-            Assert.That(_runner.Blackboard.GetInt("Gold"), Is.EqualTo(12));
-            Assert.That(restored.MovedFrames, Is.Empty);
+            Assert.That(rejected.Status, Is.EqualTo(ScenarioRunStatus.Failed));
+            Assert.That(rejected.Message, Does.Contain("made by Scenario Engine 0.5.0 or earlier"));
+            Assert.That(_played, Is.Empty);
+        }
+
+        [Test]
+        public async Task SaveWith100SeenRenames_IsAtMost12000CharactersLongerThanWithNone()
+        {
+            SoScenario root = NewScenario("Root", Line("Saved"));
+            int lengthWithEmptyLog = (await SaveAtLineAsync(root, "Saved")).ToJson().Length;
+            for (int index = 0; index < 100; index++)
+                _database.RecordRename($"ScenarioOldName{index:D5}", $"ScenarioNewName{index:D5}");
+
+            SequencerState saved = await SaveAtLineAsync(root, "Saved");
+
+            int length = saved.ToJson().Length;
+            TestContext.WriteLine($"Save length with an empty log: {lengthWithEmptyLog}, with 100 entries: {length}");
+            Assert.That(saved.SeenRenames, Has.Count.EqualTo(100));
+            Assert.That(saved.SeenRenames[0].OldId, Has.Length.EqualTo(20));
+            Assert.That(length - lengthWithEmptyLog, Is.LessThanOrEqualTo(12000));
         }
 
         private SoScenario AddSampleScenario()

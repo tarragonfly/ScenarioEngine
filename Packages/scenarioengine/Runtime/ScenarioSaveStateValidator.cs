@@ -14,14 +14,13 @@ namespace ScenarioEngine
 
         private ScenarioDatabase Database { get; }
 
-        public bool TryValidateRenameLog(SequencerState state, out string error)
+        public bool TryValidateSeenRenames(SequencerState state, out string error)
         {
             if (!TryValidateSaveCompatibility(state, out error)) return false;
-            if (state.RenamesSeenAtSave < 0) return Fail(out error, "Save state has an invalid scenario rename count.");
-            if (state.RenamesSeenAtSave > Database.RenamedScenarios.Count)
-                return Fail(out error, $"Save state has seen {state.RenamesSeenAtSave} scenario renames, but this scenario database has only {Database.RenamedScenarios.Count}. It was made with a newer database.");
-            if (!string.Equals(state.RenameLogDigest, Database.DigestOfRenames(state.RenamesSeenAtSave), StringComparison.Ordinal))
-                return Fail(out error, "Save state was made with a scenario database whose rename history differs from this one.");
+            if (state.SeenRenames == null)
+                return Fail(out error, "Save state has no record of the scenario renames it has seen. It was made by Scenario Engine 0.5.0 or earlier, and it can't be loaded.");
+            if (!Database.TryMatchSeenRenames(state.SeenRenames, out _, out RenamedScenario missing))
+                return Fail(out error, $"Save state has seen a rename of scenario '{missing?.OldId}' to '{missing?.NewId}' that isn't in this scenario database. It was made with a newer scenario database or with another branch's database.");
 
             error = null;
             return true;

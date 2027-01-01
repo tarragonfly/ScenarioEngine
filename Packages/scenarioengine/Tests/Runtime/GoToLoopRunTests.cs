@@ -511,7 +511,7 @@ namespace ScenarioEngine.Tests
         }
 
         [Test]
-        public async Task LongHistoryOfA050Save_KeepsTheLatestPickOfEachChoice()
+        public async Task SavedHistoryWithEveryPick_KeepsTheLatestPickOfEachChoice()
         {
             TextScenario hub = AddHubAndTopic();
             Task<ScenarioRunResult> run = _runner.PlayScenarioAsync(hub).AsTask();

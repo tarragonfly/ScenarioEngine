@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using ScenarioEngine.Inspector;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -156,15 +155,22 @@ public class ScenarioDatabase : ScriptableObject
         return null;
     }
 
-    public string FindRenamedId(string savedId, int renamesSeenBySave, out bool idTakenByLaterRename)
+    public string FindRenamedId(string savedId, IReadOnlyList<RenamedScenario> seenRenames, out bool idTakenByLaterRename)
+    {
+        if (seenRenames == null) throw new ArgumentNullException(nameof(seenRenames));
+        TryMatchSeenRenames(seenRenames, out bool[] seenLogEntries, out _);
+        return FindRenamedId(savedId, seenLogEntries, out idTakenByLaterRename);
+    }
+
+    internal string FindRenamedId(string savedId, bool[] seenLogEntries, out bool idTakenByLaterRename)
     {
         idTakenByLaterRename = false;
         string id = savedId;
         if (string.IsNullOrEmpty(id)) return id;
-        for (int index = Math.Max(0, renamesSeenBySave); index < _renamedScenarios.Count; index++)
+        for (int index = FindLastSeenEntryNaming(id, seenLogEntries) + 1; index < _renamedScenarios.Count; index++)
         {
             RenamedScenario rename = _renamedScenarios[index];
-            if (rename == null) continue;
+            if (rename == null || seenLogEntries[index]) continue;
             if (string.Equals(rename.NewId, id, StringComparison.Ordinal))
             {
                 idTakenByLaterRename = true;
@@ -176,6 +182,45 @@ public class ScenarioDatabase : ScriptableObject
 
         return id;
     }
+
+    private int FindLastSeenEntryNaming(string id, bool[] seenLogEntries)
+    {
+        for (int index = _renamedScenarios.Count - 1; index >= 0; index--)
+        {
+            RenamedScenario rename = _renamedScenarios[index];
+            if (rename == null || !seenLogEntries[index]) continue;
+            if (string.Equals(rename.OldId, id, StringComparison.Ordinal) ||
+                string.Equals(rename.NewId, id, StringComparison.Ordinal)) return index;
+        }
+
+        return -1;
+    }
+
+    internal bool TryMatchSeenRenames(IReadOnlyList<RenamedScenario> seenRenames, out bool[] seenLogEntries, out RenamedScenario missingRename)
+    {
+        seenLogEntries = new bool[_renamedScenarios.Count];
+        missingRename = null;
+        bool allInLog = true;
+        foreach (RenamedScenario seen in seenRenames)
+        {
+            int index = 0;
+            while (index < _renamedScenarios.Count && (seenLogEntries[index] || !IsSameRename(_renamedScenarios[index], seen))) index++;
+            if (index < _renamedScenarios.Count)
+            {
+                seenLogEntries[index] = true;
+                continue;
+            }
+
+            if (allInLog) missingRename = seen;
+            allInLog = false;
+        }
+
+        return allInLog;
+    }
+
+    private static bool IsSameRename(RenamedScenario first, RenamedScenario second) =>
+        string.Equals(first?.OldId ?? string.Empty, second?.OldId ?? string.Empty, StringComparison.Ordinal) &&
+        string.Equals(first?.NewId ?? string.Empty, second?.NewId ?? string.Empty, StringComparison.Ordinal);
 
     public string FindScenarioAssetGuid(string id) =>
         !string.IsNullOrEmpty(id) && _scenarioAssetGuids.TryGetValue(id, out string guid) ? guid : null;
@@ -200,14 +245,6 @@ public class ScenarioDatabase : ScriptableObject
     {
         _scenarioAssetGuids.Clear();
         foreach (KeyValuePair<string, string> entry in guids) _scenarioAssetGuids.Add(entry.Key, entry.Value);
-    }
-
-    internal string DigestOfRenames(int count)
-    {
-        StringBuilder log = new StringBuilder();
-        for (int index = 0; index < count && index < _renamedScenarios.Count; index++)
-            log.Append(_renamedScenarios[index]?.OldId).Append('\n').Append(_renamedScenarios[index]?.NewId).Append('\n');
-        return ScenarioContentHash.Calculate(log.ToString());
     }
 
     internal void RecordRename(string oldId, string newId)
@@ -311,6 +348,8 @@ public class RenamedScenario
 {
     public string OldId;
     public string NewId;
+
+    public RenamedScenario Clone() => (RenamedScenario)MemberwiseClone();
 }
 
 [Serializable]

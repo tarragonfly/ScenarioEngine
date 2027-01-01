@@ -43,6 +43,19 @@ namespace ScenarioEngine.Samples.BasicDialogue.PlayModeTests
             Assert.That(restored.LastScenarioId, Is.EqualTo("SampleEnding"));
         });
 
+        [Test]
+        public void SaveWithSeenRenames_IsReadWithTheirIds()
+        {
+            string json = "{\"EngineVersion\":\"" + ScenarioEngineRelease.Version +
+                "\",\"SeenRenames\":[{\"OldId\":\"Intro\",\"NewId\":\"Opening\"}]}";
+
+            bool read = SequencerState.TryReadJson(json, out SequencerState saved, out string error);
+
+            Assert.That(read, Is.True, error);
+            Assert.That(saved.SeenRenames, Has.Count.EqualTo(1));
+            Assert.That((saved.SeenRenames[0].OldId, saved.SeenRenames[0].NewId), Is.EqualTo(("Intro", "Opening")));
+        }
+
         private async UniTask AnswerDialogueBoxUntilAsync(Func<bool> isDone)
         {
             for (int frame = 0; frame < FramesBeforeGivingUp; frame++)
