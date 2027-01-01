@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 
 using NUnit.Framework;
+
+using UnityEditor;
 
 using UnityEngine;
 
@@ -435,6 +438,62 @@ namespace ScenarioEngine.Editor.Tests
             Assert.That(result, Is.EqualTo(ScenarioBufferSaveResult.Saved));
             Assert.That(_recovery.Load("guid-1"), Is.Not.Null,
                 "An unresolved recovery snapshot survives a successful save of different work.");
+        }
+
+        [Test]
+        public void TrySave_AfterScriptReload_ComparesTheFileWithTheTextLoadedBeforeTheReload()
+        {
+            _store.AddScenario("guid-1", "Assets/Scenarios/Intro.scn", "NAR: Baseline");
+            _buffer.Load("guid-1", "Assets/Scenarios/Intro.scn", "Intro", "NAR: Baseline");
+            _buffer.ApplyText("NAR: Edited before the reload");
+            ClearFieldsAScriptReloadClears(_buffer);
+
+            ScenarioBufferSaveResult result = _buffer.TrySave(_store, _recovery, overwriteDisk: false, out string error);
+
+            Assert.That(result, Is.EqualTo(ScenarioBufferSaveResult.Saved), error);
+            Assert.That(_store.LastWrittenText, Is.EqualTo("NAR: Edited before the reload"));
+        }
+
+        [Test]
+        public void PersistRecovery_AfterScriptReload_ReplacesTheCopyWrittenBeforeTheReload()
+        {
+            _store.AddScenario("guid-1", "Assets/Scenarios/Intro.scn", "NAR: Baseline");
+            _buffer.Load("guid-1", "Assets/Scenarios/Intro.scn", "Intro", "NAR: Baseline");
+            _buffer.ApplyText("NAR: Edited before the reload");
+            _buffer.PersistRecovery(_recovery, out _);
+            ClearFieldsAScriptReloadClears(_buffer);
+
+            _buffer.ApplyText("NAR: Edited after the reload");
+            _buffer.PersistRecovery(_recovery, out _);
+
+            Assert.That(_recovery.Load("guid-1").CurrentText, Is.EqualTo("NAR: Edited after the reload"));
+        }
+
+        [Test]
+        public void UndoAfterSave_KeepsTheSavedTextAsTheBaseline()
+        {
+            _store.AddScenario("guid-1", "Assets/Scenarios/Intro.scn", "NAR: Baseline");
+            _buffer.Load("guid-1", "Assets/Scenarios/Intro.scn", "Intro", "NAR: Baseline");
+            Undo.RegisterCompleteObjectUndo(_buffer, "Edit line");
+            _buffer.ApplyText("NAR: Saved");
+            _buffer.TrySave(_store, _recovery, overwriteDisk: false, out _);
+
+            Undo.PerformUndo();
+
+            Assert.That(_buffer.Text, Is.EqualTo("NAR: Baseline"));
+            Assert.That(_buffer.SourceText, Is.EqualTo("NAR: Saved"));
+            Assert.That(_buffer.IsTextDirty, Is.True);
+            Undo.ClearUndo(_buffer);
+        }
+
+        private static void ClearFieldsAScriptReloadClears(ScenarioTextEditBuffer buffer)
+        {
+            FieldInfo[] fields = typeof(ScenarioTextEditBuffer).GetFields(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            foreach (FieldInfo field in fields)
+            {
+                if (field.IsNotSerialized) field.SetValue(buffer, null);
+            }
         }
 
         private sealed class FakeRecoveryStore : ScenarioRecoveryStore

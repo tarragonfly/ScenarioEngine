@@ -8,7 +8,7 @@ namespace ScenarioEngine.Editor.Tests
     public sealed class ScenarioEditorRecoveryTests : ScenarioEditorWindowTestBase
     {
         [Test]
-        public void RecoverySnapshot_SurvivesBufferLossLikeAnAssemblyReload()
+        public void RecoverySnapshot_SurvivesDisposingTheBuffer()
         {
             ScenarioTextEditBuffer buffer = CreateTextBuffer("Intro", "Assets/Scenarios/Intro.scn", "NAR: Baseline");
             buffer.ApplyText("NAR: crash copy");

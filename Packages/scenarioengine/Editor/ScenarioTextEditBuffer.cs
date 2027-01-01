@@ -29,23 +29,28 @@ namespace ScenarioEngine.Editor
         Unknown,
     }
 
-    /// <summary>
-    /// Working buffer for one text scenario. Authoritative until Save or Discard.
-    /// Tracks identity by GUID plus last known path so moves and renames save safely.
-    /// </summary>
     internal sealed class ScenarioTextEditBuffer : ScriptableObject
     {
         public string AssetGuid;
         public string AssetPath;
         public string ScenarioId;
         [TextArea(3, 20)] public string Text;
-        [NonSerialized] public string SourceText;
         [NonSerialized] public string DiskText;
-        [NonSerialized] public bool OwnsRecovery;
         [NonSerialized] public ScenarioTextDocument Document;
         [NonSerialized] public ScenarioWorkingBufferValidation WorkingValidation;
         [SerializeReference] public List<CommandBase> Commands = new List<CommandBase>();
         [SerializeField] private bool _sourceImportPending;
+        private string _sourceText;
+        private bool _ownsRecovery;
+
+        public string SourceText => _sourceText;
+
+        public bool OwnsRecovery
+        {
+            get => _ownsRecovery;
+            set => _ownsRecovery = value;
+        }
+
         public bool HasResolvedIds => !HasErrors && ScenarioTextIds.Validate(Commands, out _);
         public bool IsTextDirty => !string.Equals(Text ?? string.Empty, SourceText ?? string.Empty, StringComparison.Ordinal);
         public bool HasPendingSourceImport => _sourceImportPending;
@@ -70,7 +75,7 @@ namespace ScenarioEngine.Editor
             AssetPath = assetPath;
             ScenarioId = scenarioId;
             Text = savedText ?? string.Empty;
-            SourceText = Text;
+            _sourceText = Text;
             DiskText = null;
             WorkingValidation = null;
             _sourceImportPending = false;
@@ -84,7 +89,7 @@ namespace ScenarioEngine.Editor
         public void MarkSaved(string text)
         {
             Text = text ?? string.Empty;
-            SourceText = Text;
+            _sourceText = Text;
             DiskText = null;
         }
 
