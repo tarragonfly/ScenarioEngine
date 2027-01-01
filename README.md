@@ -363,7 +363,9 @@ Add the package to `testables` in `Packages/manifest.json` to run its tests in y
 - Saves follow scenarios renamed with the Scenario Editor's rename tool. A rename made outside it isn't followed.
 - No game has shipped with save and restore yet.
 - A save records the last released package version until `package.json` and `ScenarioEngineRelease.Version` are raised for a release. Save format changes made between releases have no upgrade step.
-- Unity doesn't read a `link.xml` from a package folder. IL2CPP builds with code stripping need the command types preserved from the game's own `link.xml`.
+- `CommandBase` has `[RequireDerived]`: managed code stripping keeps every command type in an assembly the Unity linker processes, with its parameterless constructor and the fields its code references. This is tested in a Windows IL2CPP player at Managed Stripping Level High. A game preserves these itself, with `[Preserve]` or its own `link.xml`:
+  - A `[ScenarioKeywordAlias]` field that no code references. The linker removes it at High, and the player then reports the argument as unknown.
+  - Commands in an assembly that no scene and no other assembly references. The linker doesn't process such an assembly unless it has `[assembly: AlwaysLinkAssembly]`.
 - Logic Preview runs game commands only with a Runner Prefab that has a command preparer.
 
 ## Repository layout

@@ -4,6 +4,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using ScenarioEngine.Inspector;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 using Object = UnityEngine.Object;
 
@@ -29,6 +30,7 @@ namespace ScenarioEngine
     }
 
     [Serializable]
+    [RequireDerived]
     public abstract class CommandBase
     {
         [NonSerialized] public string OwnerScenarioId;
