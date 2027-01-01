@@ -31,6 +31,9 @@ namespace ScenarioEngine.Editor
         [Tooltip("PanelSettings asset Logic Preview draws its dialogue box with. Empty: the asset that comes with Scenario Engine.")]
         public string PreviewPanelSettingsPath = string.Empty;
 
+        [Tooltip("What entering Play Mode does about scenario validation errors: block on them, log them and enter, or skip validation.")]
+        public ScenarioPlayModeValidation PlayModeValidation;
+
         public void Save() => Save(true);
 
         public static bool IsSetUpInProject =>

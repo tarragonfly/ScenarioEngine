@@ -119,7 +119,18 @@ namespace ScenarioEngine.Editor
             AddNote(_content, "Logic Preview draws its dialogue box with these PanelSettings. " +
                               "Leave it empty to use the asset that comes with Scenario Engine.");
             AddPathField(nameof(ScenarioEngineSettings.PreviewPanelSettingsPath), "Panel Settings", DescribePanelSettingsProblem);
+            AddHeading(_content, "Play Mode");
+            AddPlayModeValidationField();
             BuildVoiceLibrarySummary();
+        }
+
+        private void AddPlayModeValidationField()
+        {
+            SerializedProperty property = _settingsObject.FindProperty(nameof(ScenarioEngineSettings.PlayModeValidation));
+            EnumField field = new EnumField("Play Mode Validation", ScenarioEngineSettings.instance.PlayModeValidation);
+            field.BindProperty(property);
+            field.TrackPropertyValue(property, _ => ScenarioEngineSettings.instance.Save());
+            _content.Add(field);
         }
 
         private void BuildVoiceLibrarySummary()

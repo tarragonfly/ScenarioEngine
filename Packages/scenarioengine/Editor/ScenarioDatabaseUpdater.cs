@@ -44,18 +44,31 @@ namespace ScenarioEngine.Editor
             if (ScenarioPreviewSettings.IsPreviewStartPending) return;
             if (!ScenarioEngineSettings.IsSetUpInProject) return;
 
-            ScenarioValidationResult result = ScenarioBuildValidator.ValidateProject(updateDatabase: true);
-            if (result.HasErrors)
-            {
-                for (int i = 0; i < result.Diagnostics.Count; i++)
-                {
-                    if (result.Diagnostics[i].Severity == ScenarioDiagnosticSeverity.Error)
-                        Debug.LogError($"[ScenarioValidation] {result.Diagnostics[i]}");
-                }
-
+            if (!ValidateBeforePlayMode(ScenarioEngineSettings.instance.PlayModeValidation))
                 EditorApplication.isPlaying = false;
-                Debug.LogError("[ScenarioValidation] Entering Play Mode was blocked by scenario validation errors.");
+        }
+
+        internal static bool ValidateBeforePlayMode(ScenarioPlayModeValidation validation)
+        {
+            if (validation == ScenarioPlayModeValidation.Skip) return true;
+
+            ScenarioValidationResult result = ScenarioBuildValidator.ValidateProject(updateDatabase: true);
+            if (!result.HasErrors) return true;
+
+            for (int i = 0; i < result.Diagnostics.Count; i++)
+            {
+                if (result.Diagnostics[i].Severity == ScenarioDiagnosticSeverity.Error)
+                    Debug.LogError($"[ScenarioValidation] {result.Diagnostics[i]}");
             }
+
+            if (validation == ScenarioPlayModeValidation.LogErrorsAndEnter)
+            {
+                Debug.LogWarning("[ScenarioValidation] Entering Play Mode with scenario validation errors. Validation did not update the scenario database.");
+                return true;
+            }
+
+            Debug.LogError("[ScenarioValidation] Entering Play Mode was blocked by scenario validation errors.");
+            return false;
         }
 
         [MenuItem("Tools/Scenario Engine/Force Update Scenario Database")]

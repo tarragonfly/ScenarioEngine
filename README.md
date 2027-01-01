@@ -25,7 +25,7 @@ UPM doesn't resolve git dependencies from a package manifest, so UniTask needs i
 
 ## Project setup
 
-Open **Tools > Scenario Engine > Configuration** and set the paths, or keep the defaults:
+Open **Tools > Scenario Engine > Configuration** and set the paths and Play Mode Validation, or keep the defaults:
 
 | Setting | Default |
 |---|---|
@@ -36,10 +36,19 @@ Open **Tools > Scenario Engine > Configuration** and set the paths, or keep the 
 | Characters asset | `Assets/Scenarios/Characters.asset` |
 | Runner Prefab (Logic Preview) | empty: the preview adds a runner with no command preparer |
 | Panel Settings (Logic Preview) | empty: the panel settings that come with the package |
+| Play Mode Validation | Block on errors |
 
 The settings are saved to `ProjectSettings/ScenarioEngineSettings.asset`. Create the two folders, the characters asset (the Configuration window has a button for it), a `ScenarioBlackboardPreset` and an empty `ScenarioDatabase` at those paths, then run **Tools > Scenario Engine > Validate All Scenarios**. Validation fills the database.
 
-Once the project has the settings file or a database at the configured path, entering Play Mode runs full validation and updates the database, and errors block Play Mode. A build fails on validation errors. A project with neither is not validated.
+Once the project has the settings file or a database at the configured path, entering Play Mode runs full validation and updates the database. Play Mode Validation sets what happens when validation reports errors:
+
+| Value | At Play Mode entry |
+|---|---|
+| Block on errors | Logs the errors and blocks Play Mode. The database isn't updated. |
+| Log errors and enter | Logs the errors and a warning, then enters Play Mode. The database isn't updated. |
+| Skip | Enters Play Mode without validating. The database stays as last written. |
+
+A build fails on validation errors with every value. A project with neither the settings file nor a database is not validated.
 
 ## Scene wiring
 
